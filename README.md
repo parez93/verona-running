@@ -98,3 +98,15 @@ my-app/
 ├── postcss.config.js
 ├── package.json
 └── tsconfig.json
+
+## Test
+
+```bash
+npm test                  # unit + integration
+npm run test:unit         # unit test (Supabase mockato)
+npm run test:integration  # integration test contro Supabase reale
+```
+
+Gli integration test usano l'account di test configurato in `.env.test.local` (gitignored,
+vedi `.env.test.example`) e l'URL/anon key Supabase in `.env`. Se le credenziali mancano,
+gli integration test vengono saltati.
