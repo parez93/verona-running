@@ -7,10 +7,7 @@ const CookiePolicyHeader = async () => {
     return (
         <div className="pb-[25px]">
             <div>
-                <h1 className="text-[19px] text-[#262626] mb-[5px]">
-                    {t("cookiePolicyHeader.title")}
-                </h1>
-                <div className="text-sm">
+                <div>
                     <p className="mb-4">
                         {t("cookiePolicyHeader.paragraphs.p1")}
                     </p>

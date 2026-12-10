@@ -1,0 +1,304 @@
+{
+  "common": {
+    "cancel": "Cancel",
+    "close": "Close",
+    "retry": "Retry",
+    "saving": "Saving…",
+    "saveChanges": "Save changes",
+    "clearSearch": "Clear search"
+  },
+  "events": {
+    "title": "Manage events",
+    "subtitle": "Create, edit and organise the club's runs.",
+    "new": "New event",
+    "kpiAria": "Events summary",
+    "filtersAria": "Search and filters",
+    "kpi": {
+      "total": "Total events",
+      "upcoming": "Upcoming events",
+      "results": "Search results"
+    },
+    "search": "Search by title, place or description…",
+    "filters": {
+      "label": "Event status",
+      "all": "All",
+      "upcoming": "Upcoming",
+      "past": "Past"
+    },
+    "table": {
+      "event": "Event",
+      "datetime": "Date and time",
+      "location": "Place",
+      "registrations": "Runners",
+      "status": "Status",
+      "actions": "Actions"
+    },
+    "status": {
+      "upcoming": "Upcoming",
+      "past": "Past"
+    },
+    "km": "{km} km",
+    "registrationsCount": "{count, plural, =0 {No runners} one {# runner} other {# runners}}",
+    "actions": {
+      "duplicate": "Duplicate",
+      "edit": "Edit",
+      "delete": "Delete"
+    },
+    "empty": {
+      "title": "No events yet",
+      "description": "Create the first event and runners can sign up right away."
+    },
+    "noResults": {
+      "title": "No events found",
+      "description": "Try a different search or filter."
+    },
+    "error": {
+      "title": "Couldn't load events",
+      "description": "Check your connection and try again."
+    },
+    "form": {
+      "createTitle": "New event",
+      "editTitle": "Edit event",
+      "createDescription": "Fill in the fields: title, image, date and place are required.",
+      "editDescription": "Update the event details.",
+      "title": "Title *",
+      "titlePlaceholder": "E.g. Sunrise at Ponte Pietra",
+      "datetime": "Date and time *",
+      "distance": "Distance (km) *",
+      "location": "Place *",
+      "locationPlaceholder": "E.g. Parco Santa Croce, Verona",
+      "maps": "Google Maps link",
+      "route": "Garmin route link",
+      "image": "Image (URL)",
+      "imageHint": "Optional: leave blank to assign a random running photo from the local collection when saving.",
+      "description": "Markdown description",
+      "descriptionHint": "Supports **bold**, lists and links.",
+      "descriptionPlaceholder": "**VRunners:** event description…",
+      "coverPreview": "Cover preview",
+      "noCover": "No image",
+      "markdownPreview": "Description preview",
+      "noDescription": "The description will appear here.",
+      "create": "Create event",
+      "required": "Fill in all required fields"
+    },
+    "regs": {
+      "title": "Event runners",
+      "empty": "No sign-ups yet.",
+      "registeredOn": "Signed up on {date}",
+      "remove": "Remove sign-up",
+      "removeTitle": "Remove this sign-up?",
+      "removeDescription": "{name} will no longer be signed up for the event."
+    },
+    "delete": {
+      "title": "Delete this event?",
+      "description": "“{title}” will be permanently deleted along with its sign-ups.",
+      "confirm": "Delete event"
+    },
+    "toast": {
+      "created": "Event created",
+      "updated": "Event updated",
+      "deleted": "Event deleted",
+      "saveError": "Couldn't save the event",
+      "deleteError": "Couldn't delete the event",
+      "registrationRemoved": "Sign-up removed",
+      "registrationError": "Couldn't remove the sign-up"
+    }
+  },
+  "users": {
+    "title": "Manage users",
+    "subtitle": "Browse and update the club runners' profiles.",
+    "kpiAria": "Users summary",
+    "kpi": {
+      "total": "Total users",
+      "results": "Search results",
+      "lastEdit": "Last edit"
+    },
+    "search": "Search by name, surname, email or ID…",
+    "table": {
+      "user": "User",
+      "birth": "Date of birth",
+      "lastEdit": "Last edit",
+      "id": "ID",
+      "role": "Role",
+      "actions": "Actions"
+    },
+    "role": {
+      "admin": "Admin",
+      "runner": "Runner"
+    },
+    "notSet": "Not set",
+    "copyId": "Copy full ID",
+    "copyIdAria": "Copy ID {id}",
+    "actions": {
+      "edit": "Edit",
+      "delete": "Delete"
+    },
+    "empty": {
+      "title": "No registered users",
+      "description": "Users will appear here after signing up."
+    },
+    "noResults": {
+      "title": "No users found",
+      "description": "Try another name, email or ID."
+    },
+    "error": {
+      "title": "Couldn't load users",
+      "description": "Check your connection and try again."
+    },
+    "form": {
+      "title": "Edit user",
+      "name": "First name *",
+      "surname": "Last name *",
+      "birth": "Date of birth",
+      "required": "First and last name are required"
+    },
+    "delete": {
+      "title": "Delete this user?",
+      "description": "{name} will be permanently removed from the club.",
+      "confirm": "Delete user"
+    },
+    "toast": {
+      "updated": "User updated",
+      "deleted": "User deleted",
+      "saveError": "Couldn't save the user",
+      "deleteError": "Couldn't delete the user",
+      "idCopied": "User ID copied",
+      "copyError": "Couldn't copy the ID"
+    }
+  },
+  "notifications": {
+    "title": "Manage notifications",
+    "subtitle": "Write messages for runners and track who has read them.",
+    "new": "New notification",
+    "kpiAria": "Notifications summary",
+    "kpi": {
+      "total": "Total notifications",
+      "unread": "Unread (page)",
+      "filtered": "On this page"
+    },
+    "search": "Search title or message…",
+    "types": {
+      "event": "Event",
+      "badge": "Badge",
+      "achievement": "Achievement",
+      "challenge": "Challenge",
+      "leaderboard": "Leaderboard",
+      "software": "App news"
+    },
+    "filters": {
+      "type": "Filter by type",
+      "status": "Filter by status",
+      "user": "Filter by user",
+      "allTypes": "Type: all",
+      "allStatus": "Status: all",
+      "allUsers": "User: all",
+      "read": "Read",
+      "unread": "Unread",
+      "reset": "Reset filters",
+      "remove": "Remove filter {label}"
+    },
+    "sort": {
+      "label": "Sort by",
+      "date": "Sort: date",
+      "title": "Sort: title",
+      "type": "Sort: type",
+      "views": "Sort: views",
+      "status": "Sort: status",
+      "asc": "Ascending",
+      "desc": "Descending"
+    },
+    "table": {
+      "notification": "Notification",
+      "type": "Type",
+      "date": "Date",
+      "recipients": "Recipients",
+      "views": "Views",
+      "actions": "Actions"
+    },
+    "recipients": {
+      "all": "Everyone",
+      "count": "{count, plural, one {# user} other {# users}}"
+    },
+    "viewsAria": "{views} views out of {total}, see details",
+    "actions": {
+      "markRead": "Mark as read",
+      "markUnread": "Mark as unread",
+      "edit": "Edit",
+      "delete": "Delete"
+    },
+    "pagination": {
+      "perPage": "Per page",
+      "prev": "Previous",
+      "next": "Next",
+      "page": "Page {page} of {total}"
+    },
+    "empty": {
+      "title": "No notifications sent",
+      "description": "Write the first notification to tell runners about runs and news."
+    },
+    "noResults": {
+      "title": "No notifications found",
+      "description": "No results with the current filters."
+    },
+    "error": {
+      "title": "Couldn't load notifications",
+      "description": "Check your connection and try again."
+    },
+    "form": {
+      "createTitle": "Compose notification",
+      "editTitle": "Edit notification",
+      "createDescription": "The notification will be visible to the chosen recipients.",
+      "editDescription": "Update content and recipients.",
+      "type": "Type *",
+      "icon": "Icon (emoji)",
+      "title": "Title *",
+      "titlePlaceholder": "E.g. New run on Sunday",
+      "message": "Message *",
+      "messagePlaceholder": "Write a short, clear message…",
+      "link": "Action link",
+      "linkHint": "Optional: internal path or URL opened on tap.",
+      "recipients": "Recipients *",
+      "allRunners": "All runners ({count})",
+      "selectedRunners": "Selected users",
+      "searchUser": "Search user…",
+      "selectedCount": "{count, plural, =0 {None} one {# selected} other {# selected}}",
+      "noUsers": "No users found",
+      "markRead": "Mark as already read (admin side)",
+      "preview": "Phone preview",
+      "now": "Now",
+      "previewTitle": "Notification title",
+      "previewMessage": "The message will appear here.",
+      "send": "Send notification"
+    },
+    "detail": {
+      "title": "View details",
+      "description": "Who has seen the notification and who hasn't yet.",
+      "assigned": "Recipients",
+      "views": "Views",
+      "rate": "Read rate",
+      "seenBy": "Seen by ({count})",
+      "seenAt": "Seen on {date}",
+      "noViews": "Nobody has seen it yet.",
+      "notSeen": "Not seen yet ({count})",
+      "notSeenYet": "Not seen yet",
+      "allSeen": "Every recipient has seen it 🎉"
+    },
+    "delete": {
+      "title": "Delete this notification?",
+      "description": "“{title}” will be removed for all recipients.",
+      "confirm": "Delete notification"
+    },
+    "toast": {
+      "created": "Notification sent",
+      "updated": "Notification updated",
+      "deleted": "Notification deleted",
+      "saveError": "Couldn't save the notification",
+      "deleteError": "Couldn't delete the notification",
+      "readError": "Couldn't update read status",
+      "detailError": "Couldn't load the details",
+      "usersError": "Couldn't load the user list",
+      "required": "Title and message are required",
+      "recipientsRequired": "Select at least one user or send to everyone"
+    }
+  }
+}

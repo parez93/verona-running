@@ -1,655 +1,290 @@
 'use client';
 
-import {useEffect, useState} from 'react';
-import {motion} from 'framer-motion';
-import {Activity, Flame, TrendingUp} from 'lucide-react';
-import {Card, CardContent, CardHeader, CardTitle} from '@/components/ui/card';
-import {Stats} from "@/types/models/statistics";
+import {useCallback, useEffect, useState} from "react";
+import dynamic from "next/dynamic";
+import Link from "next/link";
+import {useLocale, useTranslations} from "next-intl";
+import {getISOWeek, getISOWeekYear} from "date-fns";
+import {ArrowRight, Footprints, MapPin, RotateCcw} from "lucide-react";
+import {EmptyState, ErrorState, GradientStrip, ProgressBar, Ring, Skeleton, Surface} from "@/components/vr/primitives";
+import {ProgressTabs} from "@/components/vr/progress/ProgressTabs";
+import {formatKm, getJson, xpFromBadges} from "@/components/vr/progress/progressData";
+import type {ChartPoint} from "@/components/vr/progress/StatsCharts";
+import {ROUTES} from "@/lib/kRoutes";
+import {useLocalePath} from "@/hooks/useLocalePath";
+import {cn} from "@/lib/utils";
+import type {Stats} from "@/types/models/statistics";
+import type {UserBadges} from "@/types/models/badge";
+
+const KmBarChart = dynamic(() => import("@/components/vr/progress/StatsCharts").then(m => m.KmBarChart), {
+    ssr: false,
+    loading: () => <Skeleton className="h-full w-full"/>,
+});
+const XpAreaChart = dynamic(() => import("@/components/vr/progress/StatsCharts").then(m => m.XpAreaChart), {
+    ssr: false,
+    loading: () => <Skeleton className="h-full w-full"/>,
+});
+
+/** Approximate road distances from Verona, used to give the total kilometres a familiar scale. */
+const PLACES = [
+    {key: "peschiera", km: 25},
+    {key: "mantova", km: 40},
+    {key: "vicenza", km: 52},
+    {key: "brescia", km: 70},
+    {key: "padova", km: 85},
+    {key: "venezia", km: 120},
+    {key: "bologna", km: 145},
+    {key: "milano", km: 160},
+    {key: "roma", km: 505},
+] as const;
+
+/** The statistics API labels months with Italian short names ("set", "ott"…): map them back to an index. */
+const IT_MONTHS = Array.from({length: 12}, (_, i) => new Date(2000, i, 1).toLocaleString("it", {month: "short"}));
 
 export default function StatisticsPage() {
-    const [data, setData] = useState<Stats | null>(null);
+    const t = useTranslations("uiProgress.stats");
+    const tc = useTranslations("uiProgress.common");
+    const locale = useLocale();
+    const {href} = useLocalePath();
+    const [data, setData] = useState<{ stats: Stats; badges: UserBadges[] | null } | null>(null);
+    const [error, setError] = useState(false);
 
-    useEffect(() => {
-        fetch(`/api/statistics`)
-            .then((res) => res.json())
-            .then(r => setData(r))
-            .catch(reason => console.log(reason));
+    const load = useCallback(async () => {
+        setError(false);
+        try {
+            const [stats, badges] = await Promise.all([
+                getJson<Stats>("/api/statistics"),
+                getJson<UserBadges[]>("/api/badge").catch(() => null),
+            ]);
+            setData({stats, badges: Array.isArray(badges) ? badges : null});
+        } catch {
+            setError(true);
+        }
     }, []);
 
-    if (!data) {
-        return (
-            <div className="min-h-screen">
-                <div className="container mx-auto px-4 py-8">
-                    <div className="flex items-center justify-center h-[60vh]">
-                        <div className="flex flex-col items-center gap-4">
-                            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary"></div>
-                            <p className="text-muted-foreground">Caricamento statistiche...</p>
-                        </div>
-                    </div>
-                </div>
-            </div>)
-    }
-    const {totalRuns, totalDistance, monthlyKm, monthlyPoints, currentStreak, longestStreak} = data;
+    useEffect(() => {
+        load();
+    }, [load]);
 
+    const badgeCounts = data?.badges ? {unlocked: data.badges.filter(b => b.unlocked).length, total: data.badges.length} : null;
+
+    if (error) {
+        return (
+            <div className="flex flex-col gap-6">
+                <ProgressTabs className="self-start"/>
+                <ErrorState
+                    title={tc("loadError")}
+                    action={
+                        <button onClick={load} className="inline-flex min-h-11 items-center gap-2 rounded-md bg-surface-container px-4 text-label-lg text-on-surface hover:bg-surface-container-high">
+                            <RotateCcw className="size-4"/>{tc("retry")}
+                        </button>
+                    }
+                />
+            </div>
+        );
+    }
+
+    if (!data) return <StatsSkeleton/>;
+
+    const {stats, badges} = data;
+
+    if (!stats.totalRuns) {
+        return (
+            <div className="flex flex-col gap-6 animate-surface-enter">
+                <ProgressTabs badges={badgeCounts} className="self-start"/>
+                <EmptyState
+                    Icon={Footprints}
+                    title={t("emptyTitle")}
+                    description={t("emptyText")}
+                    action={
+                        <Link href={href(ROUTES.event())} className="inline-flex min-h-11 items-center gap-2 rounded-md bg-gradient-to-r from-primary to-brand-violet px-5 text-label-lg text-on-primary">
+                            {t("emptyCta")}<ArrowRight className="size-4"/>
+                        </Link>
+                    }
+                />
+            </div>
+        );
+    }
+
+    const totalKm = formatKm(stats.totalDistance);
+    const passed = [...PLACES].reverse().find(p => p.km <= stats.totalDistance) ?? null;
+    const next = PLACES.find(p => p.km > stats.totalDistance) ?? null;
+    const place = (key: string) => t(`places.${key}`);
 
     const now = new Date();
-    const currentMonthIndex = now.getMonth();
+    const monthDate = (m: { month: string; year: number }) => new Date(m.year, Math.max(0, IT_MONTHS.indexOf(m.month)), 1);
+    const monthLabel = (d: Date) => d.toLocaleString(locale, {month: "short"}).replace(".", "");
+    const kmData: ChartPoint[] = stats.monthlyKm.map(m => {
+        const d = monthDate(m);
+        return {
+            label: monthLabel(d),
+            value: formatKm(m.km),
+            highlight: d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear(),
+        };
+    });
+    const thisMonthKm = formatKm(stats.monthlyKm.find(m => {
+        const d = monthDate(m);
+        return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
+    })?.km ?? 0);
+    const bestMonthKm = formatKm(Math.max(0, ...stats.monthlyKm.map(m => m.km)));
 
-// Mappa per convertire i nomi dei mesi in numero
-    const monthMap: Record<string, number> = {
-        "gen": 0,
-        "feb": 1,
-        "mar": 2,
-        "apr": 3,
-        "mag": 4,
-        "giu": 5,
-        "lug": 6,
-        "ago": 7,
-        "set": 8,
-        "ott": 9,
-        "nov": 10,
-        "dic": 11
-    };
+    const xpData = buildXpTimeline(badges ?? [], now, monthLabel);
+    const totalXp = badges ? xpFromBadges(badges) : 0;
+    const unlockedBadges = badges?.filter(b => b.unlocked).length ?? 0;
 
-// Trova l’oggetto corrente
-    const currentMonthObj : number = monthlyKm.find(
-        obj => obj.year === now.getFullYear() && monthMap[obj.month] === currentMonthIndex
-    )?.km ?? 0;
-
-    console.log(currentMonthObj);
-
-
-    const monthlyGoal = 20;
-    const currentMonthKm = monthlyKm.at(-1)?.km ?? 0;
-    console.log(currentMonthKm, monthlyKm.at(-1), currentMonthObj)
-    const goalProgress = Math.min((currentMonthObj / monthlyGoal) * 100, 100);
-
-    const stats = [
-        {
-            icon: Activity,
-            label: 'Corse Totali',
-            value: totalRuns,
-            color: 'text-blue-500',
-            bg: 'bg-blue-500/10',
-        },
-        {
-            icon: TrendingUp,
-            label: 'Distanza Totale',
-            value: `${totalDistance.toFixed(1)} km`,
-            color: 'text-green-500',
-            bg: 'bg-green-500/10',
-        },
-        {
-            icon: Flame,
-            label: 'Serie Attuale',
-            value: `${currentStreak} settimane`,
-            color: 'text-orange-500',
-            bg: 'bg-orange-500/10',
-        },
-    ];
+    const isoYear = getISOWeekYear(now);
+    const isoWeek = getISOWeek(now);
+    const activeWeeks = stats.streakWeeks.filter(w => w.active).length;
 
     return (
-        <div className="min-h-screen bg-background">
-            <div className="container mx-auto px-4 py-8 max-w-7xl">
-                {/* Header */}
-                <div className="mb-8">
-                    <motion.div
-                        initial={{opacity: 0, y: -20}}
-                        animate={{opacity: 1, y: 0}}
-                        className="text-center mb-6"
-                    >
-                        <h1 className="text-4xl font-bold mb-2 flex items-center justify-center gap-3">
-                            <Activity className="h-10 w-10 text-primary"/>
-                            Statistiche
+        <div className="flex flex-col gap-6 animate-surface-enter">
+            <ProgressTabs badges={badgeCounts} className="self-start"/>
+
+            <section aria-label={t("journeyAria")} className="overflow-hidden rounded-xl border border-outline-variant bg-surface-container-low">
+                <GradientStrip/>
+                <div className="grid grid-cols-12 items-center gap-6 p-5 sm:p-8">
+                    <div className="col-span-12 flex flex-col gap-4 lg:col-span-8">
+                        <span className="self-start rounded-full bg-primary px-3 py-1 text-label-sm text-on-primary">
+                            {t("pill", {runs: stats.totalRuns, km: totalKm})}
+                        </span>
+                        <h1 className="font-display text-headline-lg text-balance text-on-surface sm:text-display-sm lg:text-display-lg">
+                            {passed ? t("heroTitle", {km: totalKm, place: place(passed.key)}) : t("heroTitleStart", {km: totalKm, place: place(PLACES[0].key)})}
                         </h1>
-                        <p className="text-muted-foreground">Le tue performance e progressi</p>
-                    </motion.div>
+                        <div className="flex max-w-xl flex-col gap-2 rounded-md border border-outline-variant bg-surface-container-lowest p-4">
+                            {next ? (
+                                <>
+                                    <div className="flex items-center justify-between gap-3 text-label-sm text-on-surface">
+                                        <span>🏛️ Verona</span>
+                                        <span className="inline-flex items-center gap-1"><MapPin className="size-3.5 text-brand-coral"/>{place(next.key)}</span>
+                                    </div>
+                                    <ProgressBar value={(stats.totalDistance / next.km) * 100} className="h-2.5" label={t("journeyAria")}/>
+                                    <div className="flex flex-wrap items-center justify-between gap-x-3 font-mono text-mono-sm tabular-nums text-on-surface-variant">
+                                        <span className="font-bold text-primary">{t("reached", {km: totalKm})}</span>
+                                        <span>{t("nextGoal", {left: formatKm(next.km - stats.totalDistance), place: place(next.key)})}</span>
+                                    </div>
+                                </>
+                            ) : (
+                                <p className="text-body-md text-on-surface">{t("allReached")}</p>
+                            )}
+                            <p className="text-body-sm text-outline">{t("distanceNote")}</p>
+                        </div>
+                    </div>
+                    <div className="col-span-12 grid grid-cols-2 gap-4 lg:col-span-4">
+                        <article className="flex flex-col items-center justify-between gap-3 rounded-xl border border-outline-variant bg-surface-container-lowest p-4 text-center">
+                            <span className="self-start text-label-sm text-on-surface-variant">{t("thisMonth")}</span>
+                            <Ring value={bestMonthKm ? (thisMonthKm / bestMonthKm) * 100 : 0} size={96} stroke={9} label={t("thisMonth")}>
+                                <span className="font-mono text-title-md font-bold leading-none tabular-nums text-on-surface">{thisMonthKm}</span>
+                                <span className="text-body-sm tabular-nums text-on-surface-variant">km</span>
+                            </Ring>
+                            <p className="text-body-sm text-on-surface-variant">{bestMonthKm ? t("ofBest", {km: bestMonthKm}) : t("noBest")}</p>
+                        </article>
+                        <article className="flex flex-col justify-between gap-3 rounded-xl border border-outline-variant bg-surface-container-lowest p-4">
+                            <div className="flex items-center justify-between">
+                                <span className="text-label-sm text-on-surface-variant">{t("streak")}</span>
+                                <span className="text-title-md" aria-hidden>🔥</span>
+                            </div>
+                            <div>
+                                <p className="font-mono text-mono-kpi leading-none tabular-nums text-on-surface">
+                                    {stats.currentStreak} <span className="font-sans text-body-sm font-normal text-on-surface-variant">{t("weeksUnit")}</span>
+                                </p>
+                                <p className="mt-1.5 text-label-sm text-brand-coral">{t("record", {weeks: stats.longestStreak})}</p>
+                            </div>
+                            <p className="text-body-sm text-on-surface-variant">{stats.currentStreak > 0 ? t("streakActive") : t("streakIdle")}</p>
+                        </article>
+                    </div>
                 </div>
+            </section>
 
-                {/* Stats Grid */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 mb-8">
-                    {stats.map((stat, index) => (
-                        <motion.div
-                            key={stat.label}
-                            initial={{opacity: 0, y: 20}}
-                            animate={{opacity: 1, y: 0}}
-                            transition={{delay: index * 0.1}}
-                            whileHover={{scale: 1.03}}
-                        >
-                            <Card>
-                                <CardContent className="p-6">
-                                    <div className="flex items-center justify-between mb-4">
-                                        <div className={`p-3 rounded-lg ${stat.bg}`}>
-                                            <stat.icon className={`h-6 w-6 ${stat.color}`}/>
-                                        </div>
-                                    </div>
-                                    <div>
-                                        <p className="text-sm text-muted-foreground mb-1">{stat.label}</p>
-                                        <p className="text-3xl font-bold">{stat.value}</p>
-                                    </div>
-                                </CardContent>
-                            </Card>
-                        </motion.div>
-                    ))}
-                </div>
-
-                {/* Charts Grid */}
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
-                    <motion.div
-                        initial={{opacity: 0, y: 20}}
-                        animate={{opacity: 1, y: 0}}
-                        transition={{delay: 0.6}}
-                    >
-                        <Card>
-                            <CardHeader>
-                                <CardTitle>Chilometri per Mese</CardTitle>
-                            </CardHeader>
-                            <CardContent>
-                                <div className="h-64 relative">
-                                    {/* Line chart */}
-                                    <svg className="w-full h-full" viewBox="0 0 400 200">
-                                        {/* Grid lines */}
-                                        {[0, 1, 2, 3, 4].map((i) => (
-                                            <line
-                                                key={i}
-                                                x1="40"
-                                                y1={20 + i * 40}
-                                                x2="380"
-                                                y2={20 + i * 40}
-                                                stroke="currentColor"
-                                                strokeOpacity="0.1"
-                                                strokeWidth="1"
-                                            />
-                                        ))}
-
-                                        {/* Line path */}
-                                        <motion.path
-                                            d={(() => {
-                                                const maxKm = Math.max(...monthlyKm.map(m => m.km));
-                                                const points = monthlyKm.map((data, i) => {
-                                                    const x = 60 + i * 60;
-                                                    const y = 180 - (data.km / maxKm) * 140;
-                                                    return `${i === 0 ? 'M' : 'L'} ${x} ${y}`;
-                                                }).join(' ');
-                                                return points;
-                                            })()}
-                                            fill="none"
-                                            stroke="currentColor"
-                                            strokeWidth="3"
-                                            strokeLinecap="round"
-                                            strokeLinejoin="round"
-                                            initial={{pathLength: 0}}
-                                            animate={{pathLength: 1}}
-                                            transition={{duration: 1.5, delay: 0.7}}
-                                            className="text-primary"
-                                        />
-
-                                        {/* Data points */}
-                                        {monthlyKm.map((data, i) => {
-                                            const maxKm = Math.max(...monthlyKm.map(m => m.km));
-                                            const x = 60 + i * 60;
-                                            const y = 180 - (data.km / maxKm) * 140;
-
-                                            return (
-                                                <g key={i} className="group">
-                                                    {/* Invisible larger circle for better hover area */}
-                                                    <circle
-                                                        cx={x}
-                                                        cy={y}
-                                                        r="15"
-                                                        fill="transparent"
-                                                        className="cursor-pointer"
-                                                    />
-
-                                                    <motion.circle
-                                                        cx={x}
-                                                        cy={y}
-                                                        r="6"
-                                                        fill="currentColor"
-                                                        className="text-primary pointer-events-none"
-                                                        initial={{scale: 0}}
-                                                        animate={{scale: 1}}
-                                                        transition={{delay: 0.7 + i * 0.1, type: 'spring'}}
-                                                    />
-                                                    <motion.circle
-                                                        cx={x}
-                                                        cy={y}
-                                                        r="3"
-                                                        fill="white"
-                                                        initial={{scale: 0}}
-                                                        animate={{scale: 1}}
-                                                        transition={{delay: 0.8 + i * 0.1}}
-                                                        className="pointer-events-none"
-                                                    />
-
-                                                    {/* Tooltip */}
-                                                    <g className="opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none ">
-                                                        {/* Tooltip background */}
-                                                        <rect
-                                                            x={x - 30}
-                                                            y={y - 45}
-                                                            width="60"
-                                                            height="28"
-                                                            rx="6"
-                                                            fill="hsl(var(--popover))"
-                                                            stroke="hsl(var(--border))"
-                                                            strokeWidth="1"
-                                                            filter="drop-shadow(0 4px 6px rgba(0,0,0,0.1))"
-                                                        />
-                                                        {/* Tooltip text - km value */}
-                                                        <text
-                                                            x={x}
-                                                            y={y - 28}
-                                                            textAnchor="middle"
-                                                            className="text-xs font-bold fill-white "
-                                                        >
-                                                            {data.km} km
-                                                        </text>
-                                                    </g>
-
-                                                    {/* Label */}
-                                                    <text
-                                                        x={x}
-                                                        y="195"
-                                                        textAnchor="middle"
-                                                        className="text-xs fill-muted-foreground"
-                                                    >
-                                                        {data.month}
-                                                    </text>
-                                                </g>
-                                            );
-                                        })}
-                                    </svg>
-                                </div>
-                            </CardContent>
-                        </Card>
-                    </motion.div>
-
-
-                    {/* BAR CHART - Punti per Mese */}
-                    {/*
-                    <motion.div
-                        initial={{ opacity: 0, y: 20 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ delay: 0.7 }}
-                    >
-                        <Card>
-                            <CardHeader>
-                                <CardTitle>Punti per Mese</CardTitle>
-                            </CardHeader>
-                            <CardContent>
-                                <div className="h-64 flex items-end justify-between gap-2">
-                                    {monthlyPoints.map((data, index) => {
-                                        const maxPoints = Math.max(...monthlyPoints.map(m => m.points));
-                                        const height = (data.points / maxPoints) * 100;
-
-                                        return (
-                                            <motion.div
-                                                key={`${data.month}-${data.year}`}
-                                                initial={{ height: 0 }}
-                                                animate={{ height: `${height}%` }}
-                                                transition={{ delay: 0.8 + index * 0.1, duration: 0.5 }}
-                                                className="flex-1 relative group"
-                                            >
-                                                <div
-                                                    className="w-full rounded-t-lg bg-gradient-to-t from-purple-500 to-purple-400 hover:from-purple-600 hover:to-purple-500 transition-colors"
-                                                    style={{ height: '100%' }}
-                                                />
-
-                                                 Tooltip
-                                                <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-10">
-                                                    <div className="bg-popover text-popover-foreground p-2 rounded-lg shadow-lg text-xs whitespace-nowrap border border-border">
-                                                        <div className="font-semibold">{data.points} punti</div>
-                                                        <div className="text-muted-foreground">
-                                                            {data.month} {data.year}
-                                                        </div>
-                                                    </div>
-                                                </div>
-
-                                                 Month label
-                                                <div className="text-xs text-muted-foreground text-center mt-2 font-medium">
-                                                    {data.month}
-                                                </div>
-                                            </motion.div>
-                                        );
-                                    })}
-                                </div>
-                            </CardContent>
-                        </Card>
-                    </motion.div>
-*/}
-
-                    {/* PIE CHART - Distribuzione Distanze */}
-                    {/*                    <motion.div
-                        initial={{ opacity: 0, y: 20 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ delay: 0.8 }}
-                    >
-                        <Card>
-                            <CardHeader>
-                                <CardTitle>Distribuzione Distanze</CardTitle>
-                            </CardHeader>
-                            <CardContent>
-                                <div className="flex items-center justify-center gap-8">
-                                     Pie chart
-                                    <div className="relative w-48 h-48">
-                                        <svg className="w-full h-full -rotate-90" viewBox="0 0 100 100">
-                                            {(() => {
-                                                let currentAngle = 0;
-                                                return distanceDistribution.map((item, index) => {
-                                                    const percentage = (item.count / totalDistanceCount) * 100;
-                                                    const angle = (percentage / 100) * 360;
-                                                    const startAngle = currentAngle;
-                                                    currentAngle += angle;
-
-                                                    const startX = 50 + 40 * Math.cos((startAngle * Math.PI) / 180);
-                                                    const startY = 50 + 40 * Math.sin((startAngle * Math.PI) / 180);
-                                                    const endX = 50 + 40 * Math.cos((currentAngle * Math.PI) / 180);
-                                                    const endY = 50 + 40 * Math.sin((currentAngle * Math.PI) / 180);
-                                                    const largeArc = angle > 180 ? 1 : 0;
-
-                                                    const colors = [
-                                                        '#3b82f6',
-                                                        '#22c55e',
-                                                        '#eab308',
-                                                        '#ef4444',
-                                                    ];
-
-                                                    return (
-                                                        <motion.path
-                                                            key={index}
-                                                            d={`M 50 50 L ${startX} ${startY} A 40 40 0 ${largeArc} 1 ${endX} ${endY} Z`}
-                                                            fill={colors[index]}
-                                                            initial={{ opacity: 0, scale: 0 }}
-                                                            animate={{ opacity: 1, scale: 1 }}
-                                                            transition={{ delay: 0.9 + index * 0.1, type: 'spring' }}
-                                                            className="hover:opacity-80 transition-opacity cursor-pointer"
-                                                        />
-                                                    );
-                                                });
-                                            })()}
-                                        </svg>
-                                        <div className="absolute inset-0 flex items-center justify-center">
-                                            <div className="text-center">
-                                                <div className="text-3xl font-bold">{totalDistanceCount}</div>
-                                                <div className="text-xs text-muted-foreground">corse</div>
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                     Legend
-                                    <div className="space-y-2">
-                                        {distanceDistribution.map((item, index) => {
-                                            const colors = [
-                                                'bg-blue-500',
-                                                'bg-green-500',
-                                                'bg-yellow-500',
-                                                'bg-red-500',
-                                            ];
-                                            const percentage = ((item.count / totalDistanceCount) * 100).toFixed(0);
-
-                                            return (
-                                                <motion.div
-                                                    key={index}
-                                                    initial={{ opacity: 0, x: -20 }}
-                                                    animate={{ opacity: 1, x: 0 }}
-                                                    transition={{ delay: 1 + index * 0.1 }}
-                                                    className="flex items-center gap-2"
-                                                >
-                                                    <div className={`w-3 h-3 rounded-full ${colors[index]}`} />
-                                                    <div className="text-sm">
-                                                        <span className="font-medium">{item.range}</span>
-                                                        <span className="text-muted-foreground ml-2">
-                              {item.count} ({percentage}%)
-                            </span>
-                                                    </div>
-                                                </motion.div>
-                                            );
-                                        })}
-                                    </div>
-                                </div>
-                            </CardContent>
-                        </Card>
-                    </motion.div>*/}
-
-                    {/* RADIAL PROGRESS - Progress vs Goal */}
-                    <motion.div
-                        initial={{opacity: 0, y: 20}}
-                        animate={{opacity: 1, y: 0}}
-                        transition={{delay: 0.9}}
-                    >
-                        <Card>
-                            <CardHeader>
-                                <CardTitle>Obiettivo Mensile</CardTitle>
-                            </CardHeader>
-                            <CardContent>
-                                <div className="flex items-center justify-center py-8">
-                                    <div className="relative w-48 h-48">
-                                        <svg className="w-full h-full -rotate-90" viewBox="0 0 100 100">
-                                            {/* Background circle */}
-                                            <circle
-                                                cx="50"
-                                                cy="50"
-                                                r="40"
-                                                fill="none"
-                                                stroke="currentColor"
-                                                strokeWidth="8"
-                                                className="text-muted opacity-20"
-                                            />
-                                            {/* Progress circle */}
-                                            <motion.circle
-                                                cx="50"
-                                                cy="50"
-                                                r="40"
-                                                fill="none"
-                                                stroke="url(#gradient)"
-                                                strokeWidth="8"
-                                                strokeLinecap="round"
-                                                strokeDasharray={`${2 * Math.PI * 40}`}
-                                                initial={{strokeDashoffset: 2 * Math.PI * 40}}
-                                                animate={{
-                                                    strokeDashoffset: 2 * Math.PI * 40 * (1 - goalProgress / 100),
-                                                }}
-                                                transition={{duration: 1.5, delay: 1}}
-                                            />
-                                            <defs>
-                                                <linearGradient id="gradient" x1="0%" y1="0%" x2="100%" y2="100%">
-                                                    <stop offset="0%" stopColor="#22c55e"/>
-                                                    <stop offset="100%" stopColor="#10b981"/>
-                                                </linearGradient>
-                                            </defs>
-                                        </svg>
-                                        <div className="absolute inset-0 flex flex-col items-center justify-center">
-                                            <motion.div
-                                                initial={{scale: 0}}
-                                                animate={{scale: 1}}
-                                                transition={{delay: 1.2, type: 'spring'}}
-                                                className="text-4xl font-bold text-green-500"
-                                            >
-                                                {Math.round(goalProgress)}%
-                                            </motion.div>
-                                            <div className="text-sm text-muted-foreground mt-1">
-                                                {currentMonthObj} / {monthlyGoal} km
-                                            </div>
-                                            <div className="text-xs text-muted-foreground mt-1">
-                                                {goalProgress >= 100 ? '🎉 Obiettivo raggiunto!' : 'questo mese'}
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                                {goalProgress < 100 && (
-                                    <div className="text-center text-sm text-muted-foreground">
-                                        Ti mancano {monthlyGoal - currentMonthObj} km per raggiungere l'obiettivo
-                                    </div>
-                                )}
-                            </CardContent>
-                        </Card>
-                    </motion.div>
-                </div>
-
-                {/* Progress Cards */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-
-                    {/* SERIE CONSECUTIVA SETTIMANALE */}
-                    <motion.div
-                        initial={{opacity: 0, x: -20}}
-                        animate={{opacity: 1, x: 0}}
-                        transition={{delay: 0.8}}
-                    >
-                        <Card>
-                            <CardHeader>
-                                <CardTitle className="flex items-center gap-2">
-                                    <Flame className="h-5 w-5 text-blue-500"/>
-                                    Serie Consecutiva
-                                </CardTitle>
-                            </CardHeader>
-                            <CardContent>
-                                <div className="text-center py-6">
-                                    {/* Numero settimane consecutive */}
-                                    <motion.div
-                                        initial={{scale: 0}}
-                                        animate={{scale: 1}}
-                                        transition={{delay: 0.9, type: 'spring'}}
-                                        className="text-6xl font-bold text-blue-500 mb-2"
-                                    >
-                                        {data.currentStreak}
-                                    </motion.div>
-
-                                    <p className="text-muted-foreground mb-4">settimane consecutive</p>
-
-                                    {/* Cerchi settimanali */}
-                                    <div className="flex items-center justify-center gap-2 flex-wrap">
-                                        {Array.from({length: data.streakWeeks.length}, (_, i) => (
-                                            <motion.div
-                                                key={i}
-                                                initial={{scale: 0}}
-                                                animate={{scale: 1}}
-                                                transition={{delay: 1 + i * 0.02}}
-                                                className={`w-8 h-8 rounded-full flex items-center justify-center ${
-                                                    i < data.currentStreak ? 'bg-blue-500 ring-2 ring-blue-300' : 'bg-muted'
-                                                }`}
-                                            >
-                                                {i < data.currentStreak && <Flame className="h-4 w-4 text-white"/>}
-                                            </motion.div>
-                                        ))}
-                                    </div>
-
-                                    <p className="text-sm text-muted-foreground mt-4">
-                                        Record: {data.longestStreak} settimane
-                                    </p>
-                                </div>
-                            </CardContent>
-                        </Card>
-                    </motion.div>
-
-
-                    {/* STREAK CARD */}
-                    <motion.div
-                        initial={{opacity: 0, x: -20}}
-                        animate={{opacity: 1, x: 0}}
-                        transition={{delay: 0.8}}
-                    >
-                        <Card>
-                            <CardHeader>
-                                <CardTitle className="flex items-center gap-2">
-                                    <Flame className="h-5 w-5 text-orange-500"/>
-                                    Partecipazioni settimanali
-                                </CardTitle>
-                            </CardHeader>
-                            <CardContent>
-                                <div className="text-center py-6">
-                                    {/* Numero settimane in cui ha partecipato */}
-                                    <motion.div
-                                        initial={{scale: 0}}
-                                        animate={{scale: 1}}
-                                        transition={{delay: 0.9, type: 'spring'}}
-                                        className="text-6xl font-bold text-orange-500 mb-2"
-                                    >
-                                        {data.streakWeeks.filter((w) => w.active).length}
-                                    </motion.div>
-
-                                    <p className="text-muted-foreground mb-4">settimane con almeno un evento</p>
-
-                                    {/* Tutte le settimane dell’anno */}
-                                    <div className="flex items-center justify-center gap-2 flex-wrap">
-                                        {data.streakWeeks.map((week, i) => (
-                                            <motion.div
-                                                key={week.week}
-                                                initial={{scale: 0}}
-                                                animate={{scale: 1}}
-                                                transition={{delay: 0.6 + i * 0.01}}
-                                                className={`w-8 h-8 rounded-full flex items-center justify-center ${
-                                                    week.active ? 'bg-orange-500 ring-2 ring-orange-300' : 'bg-muted'
-                                                }`}
-                                            >
-                                                {week.active && <Flame className="h-4 w-4 text-white"/>}
-                                            </motion.div>
-                                        ))}
-                                    </div>
-                                </div>
-                            </CardContent>
-                        </Card>
-                    </motion.div>
-
-
-                    {/* Achievements Progress */}
-                    <motion.div
-                        initial={{opacity: 0, x: 20}}
-                        animate={{opacity: 1, x: 0}}
-                        transition={{delay: 0.8}}
-                    >
-                        {/*
-                        <Card>
-                            <CardHeader>
-                                <CardTitle className="flex items-center gap-2">
-                                    <Target className="h-5 w-5 text-purple-500" />
-                                    Prossimi Obiettivi
-                                </CardTitle>
-                            </CardHeader>
-                            <CardContent>
-                                <div className="space-y-4">
-                                    {currentUser.achievements
-                                        .filter(a => !a.unlocked)
-                                        .slice(0, 3)
-                                        .map((achievement, index) => (
-                                            <motion.div
-                                                key={achievement.id}
-                                                initial={{ opacity: 0, y: 10 }}
-                                                animate={{ opacity: 1, y: 0 }}
-                                                transition={{ delay: 0.9 + index * 0.1 }}
-                                                className="space-y-2"
-                                            >
-                                                <div className="flex items-center justify-between">
-                                                    <div className="flex items-center gap-2">
-                                                        <span className="text-2xl">{achievement.icon}</span>
-                                                        <div>
-                                                            <p className="font-semibold text-sm">{achievement.name}</p>
-                                                            <p className="text-xs text-muted-foreground">
-                                                                {achievement.description}
-                                                            </p>
-                                                        </div>
-                                                    </div>
-                                                    <span className="text-sm font-semibold">
-                            {achievement.progress}%
-                          </span>
-                                                </div>
-                                                <div className="w-full bg-muted rounded-full h-2">
-                                                    <motion.div
-                                                        initial={{ width: 0 }}
-                                                        animate={{ width: `${achievement.progress}%` }}
-                                                        transition={{ delay: 1 + index * 0.1, duration: 0.5 }}
-                                                        className="bg-gradient-to-r from-purple-500 to-purple-600 h-2 rounded-full"
-                                                    />
-                                                </div>
-                                            </motion.div>
-                                        ))}
-                                </div>
-                            </CardContent>
-                        </Card>
-*/}
-                    </motion.div>
-                </div>
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+                <Surface className="flex flex-col gap-4 p-5 sm:p-6">
+                    <div>
+                        <h2 className="font-display text-title-md text-on-surface">{t("kmTitle")}</h2>
+                        <p className="text-body-sm text-on-surface-variant">
+                            {t("kmSubtitle", {km: totalKm, runs: stats.totalRuns})} · {t("kmRange")}
+                        </p>
+                    </div>
+                    <div className="h-56">
+                        <KmBarChart data={kmData} unit={t("chartKm")}/>
+                    </div>
+                </Surface>
+                <Surface className="flex flex-col gap-4 p-5 sm:p-6">
+                    <div>
+                        <h2 className="font-display text-title-md text-on-surface">{t("xpTitle")}</h2>
+                        <p className="text-body-sm text-on-surface-variant">{t("xpSubtitle", {xp: totalXp, badges: unlockedBadges})}</p>
+                    </div>
+                    <div className="h-56">
+                        {xpData.length ? (
+                            <XpAreaChart data={xpData} unit={t("chartXp")}/>
+                        ) : (
+                            <p className="grid h-full place-items-center rounded-md bg-surface-container-low px-6 text-center text-body-md text-on-surface-variant">{t("xpEmpty")}</p>
+                        )}
+                    </div>
+                </Surface>
             </div>
+
+            <Surface className="flex flex-col gap-4 p-5 sm:p-6">
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                    <div>
+                        <h2 className="font-display text-title-md text-on-surface">{t("heatTitle", {year: isoYear})}</h2>
+                        <p className="text-body-sm text-on-surface-variant">{t("heatSubtitle")}</p>
+                    </div>
+                    <span className="font-mono text-mono-sm tabular-nums text-primary">{t("heatCount", {active: activeWeeks, total: stats.streakWeeks.length})}</span>
+                </div>
+                <ol className="grid grid-cols-[repeat(14,minmax(0,1fr))] gap-1.5 md:grid-cols-[repeat(27,minmax(0,1fr))]">
+                    {stats.streakWeeks.map(w => (
+                        <li
+                            key={w.week}
+                            title={`${t("weekLabel", {week: w.week})} · ${w.active ? t("activeWeek") : t("rest")}`}
+                            aria-label={`${t("weekLabel", {week: w.week})}: ${w.active ? t("activeWeek") : t("rest")}`}
+                            className={cn(
+                                "h-5 rounded-sm",
+                                w.active ? "bg-primary" : w.week > isoWeek ? "bg-surface-container" : "bg-surface-container-highest",
+                                w.week === isoWeek && "ring-2 ring-brand-coral ring-offset-1 ring-offset-surface-container-lowest",
+                            )}
+                        />
+                    ))}
+                </ol>
+                <div className="flex flex-wrap items-center justify-end gap-4 text-label-sm text-on-surface-variant">
+                    <span className="inline-flex items-center gap-1.5"><span className="size-3 rounded-sm bg-surface-container-highest"/>{t("rest")}</span>
+                    <span className="inline-flex items-center gap-1.5"><span className="size-3 rounded-sm bg-primary"/>{t("activeWeek")}</span>
+                    <span className="inline-flex items-center gap-1.5"><span className="size-3 rounded-sm ring-2 ring-brand-coral"/>{t("currentWeek")}</span>
+                </div>
+            </Surface>
+        </div>
+    );
+}
+
+/** Cumulative XP by month, based on the unlock date of each badge (last 12 months at most). */
+function buildXpTimeline(badges: UserBadges[], now: Date, label: (d: Date) => string): ChartPoint[] {
+    const unlocked = badges.filter(b => b.unlocked && b.unlocked_at);
+    if (!unlocked.length) return [];
+    const key = (d: Date) => d.getFullYear() * 12 + d.getMonth();
+    const byMonth = new Map<number, number>();
+    for (const b of unlocked) {
+        const k = key(new Date(b.unlocked_at!));
+        byMonth.set(k, (byMonth.get(k) ?? 0) + (b.points ?? 0));
+    }
+    const first = Math.min(...byMonth.keys());
+    const last = Math.max(key(now), ...byMonth.keys());
+    const start = Math.max(first, last - 11);
+    let running = 0;
+    for (const [k, v] of byMonth) if (k < start) running += v;
+    const out: ChartPoint[] = [];
+    for (let k = start; k <= last; k++) {
+        running += byMonth.get(k) ?? 0;
+        const d = new Date(Math.floor(k / 12), k % 12, 1);
+        out.push({label: `${label(d)}${d.getMonth() === 0 || k === start ? ` ${String(d.getFullYear()).slice(2)}` : ""}`, value: running});
+    }
+    return out;
+}
+
+function StatsSkeleton() {
+    return (
+        <div className="flex flex-col gap-6" aria-busy="true">
+            <Skeleton className="h-12 w-72"/>
+            <Skeleton className="h-72 rounded-xl"/>
+            <div className="grid gap-6 lg:grid-cols-2"><Skeleton className="h-80 rounded-xl"/><Skeleton className="h-80 rounded-xl"/></div>
+            <Skeleton className="h-40 rounded-xl"/>
         </div>
     );
 }

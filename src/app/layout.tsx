@@ -1,34 +1,20 @@
-import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import type {Metadata, Viewport} from "next";
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
-
 export const metadata: Metadata = {
-  title: "Verona Running",
-  description: "App iscrizione eventi Verona Running",
+    title: "Verona Running",
+    description: "La community di corsa gratuita di Verona: iscriviti alle corse, sblocca badge e segui i tuoi progressi.",
 };
 
-export default function RootLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode;
-}>) {
-  return (
-    <html lang="it">
-      <body
-        className={`${geistSans.variable} ${geistMono.variable} antialiased`}
-      >
-        {children}
-      </body>
-    </html>
-  );
+export const viewport: Viewport = {
+    themeColor: [
+        {media: "(prefers-color-scheme: light)", color: "#FEF7FF"},
+        {media: "(prefers-color-scheme: dark)", color: "#15121A"},
+    ],
+};
+
+// The <html>/<body> document lives in app/[locale]/layout.tsx (next-intl pattern),
+// so the root layout only passes children through.
+export default function RootLayout({children}: Readonly<{ children: React.ReactNode }>) {
+    return children;
 }

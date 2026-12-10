@@ -1,27 +1,26 @@
 import {ReactNode} from 'react'
-import {getUserSession} from '@/lib/supabase/auth'
 import {redirect} from "next/navigation";
 import {ROUTES} from "@/lib/kRoutes";
-import AdminAppLayout from "@/components/layout/AdminAppLayout";
-import {userByIdAct} from "@/app/[locale]/admin/actions";
+import AppShell from "@/components/shell/AppShell";
+import AdminSubNav from "@/components/shell/AdminSubNav";
+import {userSummaryAct} from "@/app/[locale]/(private)/actions";
 
-export default async function PrivateRouteLayout({ children }: { children: ReactNode }) {
-    const user = await userByIdAct()
-
-    if (!user) {
-        // Redirects on the server
-        throw redirect(ROUTES.signin())
-    }
-    if (!user.is_admin) {
-        // Redirects on the server
-        throw redirect(ROUTES.dashboard())
+export default async function AdminRouteLayout({children}: { children: ReactNode }) {
+    let summary;
+    try {
+        summary = await userSummaryAct();
+    } catch {
+        redirect(ROUTES.signin());
     }
 
-    console.log('admin')
+    if (!summary.isAdmin) {
+        redirect(ROUTES.dashboard());
+    }
+
     return (
-        <AdminAppLayout name={user.name!} surname={user.surname!} email={user.email!}
-                        isAdmin={user.is_admin!}>
+        <AppShell summary={summary}>
+            <AdminSubNav/>
             {children}
-        </AdminAppLayout>
-    )
+        </AppShell>
+    );
 }

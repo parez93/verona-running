@@ -2,13 +2,15 @@
 import React, { useState } from 'react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
-import { Eye, EyeOff } from 'lucide-react';
 import { toast } from 'sonner';
 import { ROUTES } from '@/lib/kRoutes';
+import { useLocalePath } from '@/hooks/useLocalePath';
+import { AuthField, AuthSubmit, LegalConsent, PasswordInput, authInputClass } from '@/components/vr/public/AuthFields';
 
 export default function SignInForm() {
     const t = useTranslations('auth');
-    const [showPassword, setShowPassword] = useState(false);
+    const tp = useTranslations('uiPublic.auth');
+    const { href } = useLocalePath();
     const [errors, setErrors] = useState<{ email?: string; password?: string }>({});
     const [isLoading, setIsLoading] = useState(false);
 
@@ -57,123 +59,59 @@ export default function SignInForm() {
                 e.preventDefault();
                 handleSubmit(new FormData(e.currentTarget));
             }}
-            className="space-y-6"
+            className="flex flex-col gap-5"
         >
-            {/* Email */}
-            <div className="space-y-2">
-                <label htmlFor="email" className="block text-sm font-semibold">
-                    {t("login.email_label")}
-                </label>
+            <AuthField id="email" label={t("login.email_label")} error={errors.email}>
                 <input
                     id="email"
                     name="email"
                     type="email"
+                    autoComplete="email"
                     placeholder={t("login.email_placeholder")}
-                    className={`w-full px-4 py-3 border rounded-lg text-sm focus:ring-2 focus:ring-primary ${
-                        errors.email ? "border-destructive bg-red-50" : "border-input"
-                    }`}
+                    className={authInputClass(!!errors.email)}
                     aria-invalid={!!errors.email}
                     aria-describedby={errors.email ? "email-error" : undefined}
                 />
-                {errors.email && (
-                    <p id="email-error" className="text-sm text-destructive" role="alert">
-                        {errors.email}
-                    </p>
-                )}
-            </div>
+            </AuthField>
 
-            {/* Password */}
-            <div className="space-y-2">
-                <label htmlFor="password" className="block text-sm font-semibold">
-                    {t("login.password_label")}
-                </label>
-                <div className="relative">
-                    <input
-                        id="password"
-                        name="password"
-                        type={showPassword ? "text" : "password"}
-                        placeholder={t("login.password_placeholder")}
-                        className={`w-full px-4 py-3 pr-12 border rounded-lg text-sm focus:ring-2 focus:ring-primary ${
-                            errors.password ? "border-destructive bg-red-50" : "border-input"
-                        }`}
-                        aria-invalid={!!errors.password}
-                        aria-describedby={errors.password ? "password-error" : undefined}
-                        autoComplete="off"
-                    />
-                    <button
-                        type="button"
-                        onClick={() => setShowPassword(!showPassword)}
-                        className="absolute right-4 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                        aria-label={showPassword ? "Hide password" : "Show password"}
-                    >
-                        {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
-                    </button>
-                </div>
-                {errors.password && (
-                    <p
-                        id="password-error"
-                        className="text-sm text-destructive"
-                        role="alert"
-                    >
-                        {errors.password}
-                    </p>
-                )}
-            </div>
-
-            {/* Remember Me + Forgot */}
-            <div className="flex items-center justify-between">
-                <label className="flex items-center space-x-2 cursor-pointer">
-                    <input
-                        type="checkbox"
-                        name="rememberMe"
-                        className="w-4 h-4 text-primary border-input rounded"
-                    />
-                    <span className="text-sm font-medium">{t("login.remember_me")}</span>
-                </label>
-                <Link
-                    href="/forgot-password"
-                    className="text-sm hover:underline font-semibold"
-                >
-                    {t("login.forgot_password_link")}
-                </Link>
-            </div>
-            {/* Terms agreement */}
-            <div className="text-[12px] text-[#595858]">
-                <p className="mb-4">
-                    {t("login.terms_agreement.part1")}
-                    <Link href={ROUTES.termsconditions()}>{t("login.terms_agreement.terms_of_service")}</Link>
-                    {t("login.terms_agreement.part2")}
-                    <Link href={ROUTES.privacypolicy()}>{t("login.terms_agreement.privacy_policy")}</Link>
-                    {t("login.terms_agreement.part3")}
-                    <Link href={ROUTES.cookiepolicy()}>{t("login.terms_agreement.cookie_policy")}</Link>.
-                </p>
-            </div>
-
-            {/* Submit */}
-            <button
-                type="submit"
-                disabled={isLoading}
-                className="w-full bg-primary hover:bg-primary/90 text-white font-medium py-3 px-4 rounded-lg disabled:opacity-50"
-            >
-                {isLoading ? (
-                    <div className="flex items-center justify-center space-x-2">
-                        <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                        <span>{t("login.signing_in")}</span>
-                    </div>
-                ) : (
-                    t("login.sign_in_button")
-                )}
-            </button>
-
-            {/* Sign Up */}
-            <div className="text-center">
-                <p className="text-sm">
-                    {t("login.no_account")}{" "}
-                    <Link href={ROUTES.signup()} className="hover:underline font-semibold">
-                        {t("login.sign_up_link")}
+            <AuthField
+                id="password"
+                label={t("login.password_label")}
+                error={errors.password}
+                aside={
+                    <Link href={href(ROUTES.forgotPassword())} className="inline-flex min-h-6 items-center text-label-sm text-primary hover:underline">
+                        {t("login.forgot_password_link")}
                     </Link>
-                </p>
-            </div>
+                }
+            >
+                <PasswordInput
+                    id="password"
+                    name="password"
+                    autoComplete="current-password"
+                    placeholder={t("login.password_placeholder")}
+                    invalid={!!errors.password}
+                    aria-invalid={!!errors.password}
+                    aria-describedby={errors.password ? "password-error" : undefined}
+                />
+            </AuthField>
+
+            <label className="inline-flex min-h-11 cursor-pointer items-center gap-3">
+                <input type="checkbox" name="rememberMe" className="size-5 rounded-sm border-outline accent-primary"/>
+                <span className="text-body-sm text-on-surface">{tp("rememberMe")}</span>
+            </label>
+
+            <AuthSubmit loading={isLoading} loadingLabel={t("login.signing_in")}>
+                {tp("signinCta")}
+            </AuthSubmit>
+
+            <p className="text-center text-body-sm text-on-surface-variant">
+                {tp("noAccount")}{" "}
+                <Link href={href(ROUTES.signup())} className="inline-flex min-h-11 items-center px-1 text-label-sm text-primary hover:underline">
+                    {tp("signupFree")}
+                </Link>
+            </p>
+
+            <LegalConsent kind="signin"/>
         </form>
     );
 }

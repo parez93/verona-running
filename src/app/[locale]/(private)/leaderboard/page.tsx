@@ -1,471 +1,276 @@
 'use client';
 
-import {motion} from 'framer-motion';
-import React, {useEffect, useMemo, useState} from 'react';
-import {Card} from '@/components/ui/card';
-import {Avatar, AvatarFallback, AvatarImage} from '@/components/ui/avatar';
-import {Badge} from '@/components/ui/badge';
-import {Award, Medal, Star, TrendingUp, Trophy} from 'lucide-react';
-import {Tabs, TabsList, TabsTrigger} from '@/components/ui/tabs';
-import {LeaderboardData} from "@/types/models/leaderboard";
+import {useCallback, useEffect, useState} from "react";
+import Link from "next/link";
+import {useLocale, useTranslations} from "next-intl";
+import {ArrowRight, Crown, Footprints, Info, RotateCcw, Star, Trophy} from "lucide-react";
+import {Avatar, EmptyState, ErrorState, GradientStrip, Skeleton, Surface} from "@/components/vr/primitives";
+import {formatKm, getJson} from "@/components/vr/progress/progressData";
+import {ROUTES} from "@/lib/kRoutes";
+import {useLocalePath} from "@/hooks/useLocalePath";
+import {cn} from "@/lib/utils";
+import type {LeaderboardData} from "@/types/models/leaderboard";
 
-type LeaderboardType = 'points' | 'runs';
-type TimePeriod = 'month' | 'year' | 'alltime';
+type Metric = "points" | "runs";
+type Period = "month" | "year" | "alltime";
+type Entry = LeaderboardData["points"]["alltime"][number];
+type Row = Entry & { xp: number; badgeCount: number; runs: number; km: number };
 
 export default function LeaderboardPage() {
-    const [leaderboardType, setLeaderboardType] = useState<LeaderboardType>('points');
-    const [timePeriod, setTimePeriod] = useState<TimePeriod>('alltime');
-    const [leaderboardData, setLeaderboardData] = useState<LeaderboardData | null>( null);
+    const t = useTranslations("uiProgress.leaderboard");
+    const tc = useTranslations("uiProgress.common");
+    const locale = useLocale();
+    const {href} = useLocalePath();
+    const [data, setData] = useState<LeaderboardData | null>(null);
+    const [error, setError] = useState(false);
+    const [metric, setMetric] = useState<Metric>("points");
+    const [period, setPeriod] = useState<Period>("month");
 
-    useEffect(() => {
-        fetch(`/api/leaderboard?type=${leaderboardType}&period=${timePeriod}`)
-            .then((res) => res.json())
-            .then(r => setLeaderboardData(r))
-            .catch(reason => console.log(reason));
+    const load = useCallback(async () => {
+        setError(false);
+        try {
+            setData(await getJson<LeaderboardData>("/api/leaderboard"));
+        } catch {
+            setError(true);
+        }
     }, []);
 
+    useEffect(() => {
+        load();
+    }, [load]);
 
-    /*    const sortedData = useMemo(() => {
-            const data = [...leaderboardData];
-
-            // Sort based on type and period
-            data.sort((a, b) => {
-                let valueA = 0;
-                let valueB = 0;
-
-                if (leaderboardType === 'points') {
-                    if (timePeriod === 'month') {
-                        valueA = a.monthPoints;
-                        valueB = b.monthPoints;
-                    } else if (timePeriod === 'year') {
-                        valueA = a.yearPoints;
-                        valueB = b.yearPoints;
-                    } else {
-                        valueA = a.points;
-                        valueB = b.points;
-                    }
-                } else {
-                    if (timePeriod === 'month') {
-                        valueA = a.monthRuns;
-                        valueB = b.monthRuns;
-                    } else if (timePeriod === 'year') {
-                        valueA = a.yearRuns;
-                        valueB = b.yearRuns;
-                    } else {
-                        valueA = a.totalRuns;
-                        valueB = b.totalRuns;
-                    }
-                }
-
-                return valueB - valueA;
-            });
-
-            // Update ranks
-            return data.map((user, index) => ({
-                ...user,
-                rank: index + 1,
-            }));
-        }, [leaderboardType, timePeriod, leaderboardData]);*/
-
-    const sortedData = useMemo(() => {
-        if (!leaderboardData) return null;
-
-        // Estraggo direttamente il blocco giusto
-        const data =
-            leaderboardType === 'points'
-                ? leaderboardData.points?.[timePeriod] ?? []
-                : leaderboardData.runs?.[timePeriod] ?? [];
-
-        console.log('data', data)
-        // Aggiorno il rank (anche se l’API li fornisce già)
-        return data.map((user, index) => ({
-            ...user,
-            rank: index + 1,
-        }));
-    }, [leaderboardType, timePeriod, leaderboardData]);
-
-    console.log('sortedData', sortedData)
-
-    const topThree = sortedData?.slice(0, 3);
-    console.log('topThree', topThree)
-
-    const tableData = useMemo(() => {
-        if (!sortedData || sortedData.length === 0) return null;
-
-        // Utenti dalla posizione 4 alla 10
-        const positionsFourToTen = sortedData.slice(3, 10);
-
-        // Trova l’utente corrente (usando il flag isCurrentUser)
-        const currentUser = sortedData.find((user) => user.isCurrentUser);
-
-        // Se l’utente corrente è oltre la posizione 10, lo aggiungiamo alla fine
-        if (currentUser && currentUser.rank > 10) {
-            return [...positionsFourToTen, {...currentUser, isCurrentUser: true}];
-        }
-
-        return positionsFourToTen;
-    }, [sortedData]);
-
-    console.log('tableData', tableData)
-
-    const getMedalIcon = (rank: number) => {
-        switch (rank) {
-            case 1:
-                return <Trophy className="h-6 w-6 text-yellow-500"/>;
-            case 2:
-                return <Medal className="h-6 w-6 text-gray-400"/>;
-            case 3:
-                return <Medal className="h-6 w-6 text-amber-600"/>;
-            default:
-                return null;
-        }
-    };
-
-    const getDisplayValue = (user: any) => {
-        if (!user) return 0;
-
-        if (leaderboardType === 'points') {
-            return user.points ?? 0;
-        }
-
-        if (leaderboardType === 'runs') {
-            return user.totalRuns ?? 0;
-        }
-
-        return 0;
-    };
-
-
-    const getValueLabel = () => {
-        return leaderboardType === 'points' ? 'punti' : 'eventi';
-    };
-
-    // Check if current user is beyond position 10
-    const currentUser = sortedData?.find(user => user.isCurrentUser);
-    const showUserSeparator = currentUser && currentUser.rank > 10;
-
-
-    if (!leaderboardData || topThree == null) {
-        return (
-            <div className="min-h-screen">
-                <div className="container mx-auto px-4 py-8">
-                    <div className="flex items-center justify-center h-[60vh]">
-                        <div className="flex flex-col items-center gap-4">
-                            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary"></div>
-                            <p className="text-muted-foreground">Caricamento classifica...</p>
-                        </div>
-                    </div>
+    const header = (
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+            <div className="space-y-1.5">
+                <h1 className="font-display text-headline-lg text-balance text-on-surface sm:text-display-sm">{t("title")}</h1>
+                <p className="max-w-2xl text-body-md text-pretty text-on-surface-variant">{t("subtitle")}</p>
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+                <div role="tablist" aria-label={t("metricAria")} className="inline-flex rounded-md border border-outline-variant bg-surface-container p-1">
+                    {([["points", Star], ["runs", Footprints]] as const).map(([m, Icon]) => (
+                        <button
+                            key={m}
+                            type="button"
+                            role="tab"
+                            aria-selected={metric === m}
+                            onClick={() => setMetric(m)}
+                            className={cn(
+                                "inline-flex min-h-11 items-center gap-1.5 rounded-sm px-4 text-label-lg transition-colors",
+                                metric === m ? "bg-surface-container-lowest text-on-surface shadow-sm" : "text-on-surface-variant hover:text-on-surface",
+                            )}
+                        >
+                            <Icon className="size-4" aria-hidden/>{t(m)}
+                        </button>
+                    ))}
                 </div>
-            </div>)
-    }
-
-    console.log(leaderboardData)
-
-    return (
-        <div className="min-h-screen bg-background">
-            <div className="container mx-auto px-4 py-8 max-w-4xl">
-                {/* Header */}
-                <div className="mb-8">
-                    <motion.div
-                        initial={{opacity: 0, y: -20}}
-                        animate={{opacity: 1, y: 0}}
-                        className="text-center mb-6"
-                    >
-                        <h1 className="text-2xl sm:text-3xl md:text-4xl font-bold mb-2 flex items-center justify-center gap-2 sm:gap-3">
-                            <TrendingUp className="h-6 w-6 sm:h-8 sm:w-8 md:h-10 md:w-10 text-primary"/>
-                            Classifica
-                        </h1>
-                        <p className="text-sm sm:text-base text-muted-foreground">
-                            Vedi come ti confronti con gli altri corridori
-                        </p>
-                    </motion.div>
-
-                    {/* Filters */}
-                    <motion.div
-                        initial={{opacity: 0, y: 20}}
-                        animate={{opacity: 1, y: 0}}
-                        transition={{delay: 0.1}}
-                        className="flex flex-col sm:flex-row gap-3 sm:gap-4 items-center justify-center mb-6"
-                    >
-                        {/* Leaderboard Type */}
-                        <Tabs value={leaderboardType} onValueChange={(v) => setLeaderboardType(v as LeaderboardType)}>
-                            <TabsList className="w-full sm:w-auto">
-                                <TabsTrigger value="points"
-                                             className="flex-1 sm:flex-initial text-xs sm:text-sm">Punti</TabsTrigger>
-                                <TabsTrigger value="runs"
-                                             className="flex-1 sm:flex-initial text-xs sm:text-sm">Eventi</TabsTrigger>
-                            </TabsList>
-                        </Tabs>
-
-                        {/* Time Period */}
-                        <Tabs value={timePeriod} onValueChange={(v) => setTimePeriod(v as TimePeriod)}>
-                            <TabsList className="w-full sm:w-auto grid grid-cols-3">
-                                <TabsTrigger value="month" className="text-xs sm:text-sm">Mese</TabsTrigger>
-                                <TabsTrigger value="year" className="text-xs sm:text-sm">Anno</TabsTrigger>
-                                <TabsTrigger value="alltime" className="text-xs sm:text-sm">All Time</TabsTrigger>
-                            </TabsList>
-                        </Tabs>
-                    </motion.div>
-                </div>
-
-                {/* Olympic Style Podium */}
-                <motion.div
-                    initial={{opacity: 0, scale: 0.9}}
-                    animate={{opacity: 1, scale: 1}}
-                    transition={{delay: 0.2}}
-                    className="mb-8 sm:mb-12"
-                >
-                    <div className="relative flex items-end justify-center gap-2 sm:gap-4 md:gap-8 max-w-2xl mx-auto">
-                        {/* Second Place */}
-
-                        <motion.div
-                            key={`second-${topThree[1]?.id}-${leaderboardType}-${timePeriod}`}
-                            initial={{opacity: 0, y: 100}}
-                            animate={{opacity: 1, y: 0}}
-                            transition={{delay: 0.3, type: "spring", stiffness: 100}}
-                            className="flex flex-col items-center flex-1"
-                        >
-                            {topThree[1] && (
-                                <motion.div
-                                    whileHover={{y: -8}}
-                                    className="mb-2 sm:mb-4 text-center"
-                                >
-                                    <Avatar
-                                        className="h-12 w-12 sm:h-16 sm:w-16 md:h-20 md:w-20 mx-auto mb-2 sm:mb-3 border-2 sm:border-4 border-slate-400 shadow-lg">
-                                        <AvatarImage src={topThree[1]?.avatar ?? ''}/>
-                                        <AvatarFallback
-                                            className="text-sm sm:text-lg md:text-xl bg-slate-100 dark:bg-slate-800">{topThree[1]?.name[0]}{topThree[1]?.surname[0]}</AvatarFallback>
-                                    </Avatar>
-                                    <h3 className="font-bold text-xs sm:text-sm mb-1 px-1 truncate">{topThree[1]?.name}</h3>
-                                    <p className="text-[10px] sm:text-xs text-muted-foreground">{getDisplayValue(topThree[1])} {getValueLabel()}</p>
-                                    <div className="flex justify-center gap-0.5 sm:gap-1 mt-1 sm:mt-2">
-                                        {[...Array(3)].map((_, i) => (
-                                            <Star key={i}
-                                                  className="h-2 w-2 sm:h-3 sm:w-3 fill-slate-400 text-slate-400"/>
-                                        ))}
-                                    </div>
-                                </motion.div>
-                            )}
-                            <div
-                                className="w-full bg-gradient-to-b from-slate-300 to-slate-500 dark:from-slate-700 dark:to-slate-900 rounded-t-xl p-2 sm:p-4 shadow-2xl border-t-2 sm:border-t-4 border-slate-400 relative"
-                                style={{
-                                    height: '80px',
-                                    ['@media (minWidth: 640px)']: {height: '110px'},
-                                    ['@media (minWidth: 768px)']: {height: '140px'}
-                                } as any}>
-                                <div
-                                    className="absolute inset-0 bg-gradient-to-t from-black/10 to-transparent rounded-t-xl"></div>
-                                <div className="relative z-10 flex flex-col items-center justify-center h-full">
-                                    <div
-                                        className="text-2xl sm:text-3xl md:text-4xl font-black text-white mb-0.5 sm:mb-1 drop-shadow-lg">2
-                                    </div>
-                                    <Medal
-                                        className="h-4 w-4 sm:h-6 sm:w-6 md:h-8 md:w-8 text-white drop-shadow-md"/>
-                                </div>
-                            </div>
-                        </motion.div>
-
-                        {/* First Place */}
-                        <motion.div
-                            key={`first-${topThree[0]?.id}-${leaderboardType}-${timePeriod}`}
-                            initial={{opacity: 0, y: 100}}
-                            animate={{opacity: 1, y: 0}}
-                            transition={{delay: 0.4, type: "spring", stiffness: 100}}
-                            className="flex flex-col items-center flex-1"
-                        >
-                            {topThree[0] && (
-                                <motion.div
-                                    whileHover={{y: -8, scale: 1.05}}
-                                    className="mb-2 sm:mb-4 text-center"
-                                >
-                                    <div className="relative inline-block mb-2 sm:mb-3">
-                                        <Avatar
-                                            className="h-16 w-16 sm:h-20 sm:w-20 md:h-24 md:w-24 border-2 sm:border-4 border-yellow-500 shadow-2xl ring-2 sm:ring-4 ring-yellow-300/50">
-                                            <AvatarImage src={topThree[0]?.avatar ?? ''}/>
-                                            <AvatarFallback
-                                                className="text-lg sm:text-xl md:text-2xl bg-yellow-50 dark:bg-yellow-950">{topThree[0]?.name[0]}{topThree[0]?.surname[0]}</AvatarFallback>
-                                        </Avatar>
-                                        <div
-                                            className="absolute -top-1 -right-1 sm:-top-2 sm:-right-2 bg-yellow-500 rounded-full p-1 sm:p-1.5 shadow-lg">
-                                            <Trophy className="h-3 w-3 sm:h-4 sm:w-4 md:h-5 md:w-5 text-white"/>
-                                        </div>
-                                    </div>
-                                    <h3 className="font-bold text-sm sm:text-base mb-1 px-1 truncate">{topThree[0]?.name}</h3>
-                                    <p className="text-xs sm:text-sm text-muted-foreground font-semibold">{getDisplayValue(topThree[0])} {getValueLabel()}</p>
-                                    <div className="flex justify-center gap-0.5 sm:gap-1 mt-1 sm:mt-2">
-                                        {[...Array(5)].map((_, i) => (
-                                            <Star key={i}
-                                                  className="h-2 w-2 sm:h-3 sm:w-3 fill-yellow-500 text-yellow-500"/>
-                                        ))}
-                                    </div>
-                                </motion.div>
-                            )}
-                            <div
-                                className="w-full bg-gradient-to-b from-yellow-300 via-yellow-400 to-yellow-600 dark:from-yellow-600 dark:via-yellow-700 dark:to-yellow-900 rounded-t-xl p-2 sm:p-4 shadow-2xl border-t-2 sm:border-t-4 border-yellow-500 relative"
-                                style={{
-                                    height: '100px',
-                                    ['@media (min-width: 640px)']: {height: '140px'},
-                                    ['@media (min-width: 768px)']: {height: '180px'}
-                                } as any}>
-                                <div
-                                    className="absolute inset-0 bg-gradient-to-t from-black/10 to-white/20 rounded-t-xl"></div>
-                                <div
-                                    className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-transparent via-yellow-200 to-transparent"></div>
-                                <div className="relative z-10 flex flex-col items-center justify-center h-full">
-                                    <div
-                                        className="text-3xl sm:text-4xl md:text-5xl font-black text-white mb-1 sm:mb-2 drop-shadow-lg">1
-                                    </div>
-                                    <Trophy
-                                        className="h-6 w-6 sm:h-8 sm:w-8 md:h-10 md:w-10 text-white drop-shadow-md"/>
-                                </div>
-                            </div>
-                        </motion.div>
-
-                        {/* Third Place */}
-                        <motion.div
-                            key={`third-${topThree[2]?.id}-${leaderboardType}-${timePeriod}`}
-                            initial={{opacity: 0, y: 100}}
-                            animate={{opacity: 1, y: 0}}
-                            transition={{delay: 0.3, type: "spring", stiffness: 100}}
-                            className="flex flex-col items-center flex-1"
-                        >
-                            {topThree[2] && (
-                                <motion.div
-                                    whileHover={{y: -8}}
-                                    className="mb-2 sm:mb-4 text-center"
-                                >
-                                    <Avatar
-                                        className="h-12 w-12 sm:h-16 sm:w-16 md:h-20 md:w-20 mx-auto mb-2 sm:mb-3 border-2 sm:border-4 border-amber-600 shadow-lg">
-                                        <AvatarImage src={topThree[2]?.avatar ?? ''}/>
-                                        <AvatarFallback
-                                            className="text-sm sm:text-lg md:text-xl bg-amber-50 dark:bg-amber-950">{topThree[2]?.name[0]}{topThree[2]?.surname[0]}</AvatarFallback>
-                                    </Avatar>
-                                    <h3 className="font-bold text-xs sm:text-sm mb-1 px-1 truncate">{topThree[2]?.name}</h3>
-                                    <p className="text-[10px] sm:text-xs text-muted-foreground">{getDisplayValue(topThree[2])} {getValueLabel()}</p>
-                                    <div className="flex justify-center gap-0.5 sm:gap-1 mt-1 sm:mt-2">
-                                        {[...Array(2)].map((_, i) => (
-                                            <Star key={i}
-                                                  className="h-2 w-2 sm:h-3 sm:w-3 fill-amber-600 text-amber-600"/>
-                                        ))}
-                                    </div>
-                                </motion.div>
-                            )}
-                            <div
-                                className="w-full bg-gradient-to-b from-amber-400 to-amber-700 dark:from-amber-700 dark:to-amber-950 rounded-t-xl p-2 sm:p-4 shadow-2xl border-t-2 sm:border-t-4 border-amber-600 relative"
-                                style={{
-                                    height: '60px',
-                                    ['@media (min-width: 640px)']: {height: '85px'},
-                                    ['@media (min-width: 768px)']: {height: '110px'}
-                                } as any}>
-                                <div
-                                    className="absolute inset-0 bg-gradient-to-t from-black/10 to-transparent rounded-t-xl"></div>
-                                <div className="relative z-10 flex flex-col items-center justify-center h-full">
-                                    <div
-                                        className="text-2xl sm:text-3xl md:text-4xl font-black text-white mb-0.5 sm:mb-1 drop-shadow-lg">3
-                                    </div>
-                                    <Medal className="h-4 w-4 sm:h-6 sm:w-6 md:h-8 md:w-8 text-white drop-shadow-md"/>
-                                </div>
-                            </div>
-                        </motion.div>
-
+                {metric === "runs" && (
+                    <div role="tablist" aria-label={t("periodAria")} className="inline-flex items-center gap-2">
+                        {(["month", "year", "alltime"] as const).map(p => (
+                            <button
+                                key={p}
+                                type="button"
+                                role="tab"
+                                aria-selected={period === p}
+                                onClick={() => setPeriod(p)}
+                                className={cn(
+                                    "inline-flex min-h-11 items-center rounded-full px-4 text-label-lg transition-colors",
+                                    period === p
+                                        ? "bg-primary text-on-primary"
+                                        : "border border-outline-variant bg-surface-container-low text-on-surface-variant hover:bg-surface-container",
+                                )}
+                            >
+                                {t(p)}
+                            </button>
+                        ))}
                     </div>
-
-                    <motion.div
-                        initial={{opacity: 0, scaleX: 0}}
-                        animate={{opacity: 1, scaleX: 1}}
-                        transition={{delay: 0.5}}
-                        className="h-2 sm:h-3 bg-gradient-to-b from-muted to-muted/50 rounded-b-lg shadow-lg max-w-2xl mx-auto"
-                    />
-                </motion.div>
-
-                {/* Full Leaderboard Table */}
-                {tableData && tableData.length > 0 && (
-                    <motion.div
-                        initial={{opacity: 0}}
-                        animate={{opacity: 1}}
-                        transition={{delay: 0.6}}
-                    >
-                        <Card className="overflow-hidden">
-                            <div className="divide-y">
-                                {tableData.map((user, index) => {
-                                    // Show separator before current user if they're beyond position 10
-                                    const isCurrentUserBeyond = showUserSeparator && user.isCurrentUser;
-
-                                    return (
-                                        <div key={`${user.id}-${leaderboardType}-${timePeriod}`}>
-                                            {isCurrentUserBeyond && (
-                                                <div
-                                                    className="p-2 text-center text-xs text-muted-foreground bg-muted/30">
-                                                    <span>...</span>
-                                                </div>
-                                            )}
-                                            <motion.div
-                                                initial={{opacity: 0, x: -20}}
-                                                animate={{opacity: 1, x: 0}}
-                                                transition={{delay: 0.1 * index}}
-                                                className={`p-3 sm:p-4 flex items-center gap-2 sm:gap-4 transition-colors ${
-                                                    user.isCurrentUser
-                                                        ? 'bg-primary/10 hover:bg-primary/20'
-                                                        : 'hover:bg-muted/50'
-                                                }`}
-                                            >
-                                                {/* Rank */}
-                                                <div className="flex-shrink-0 w-8 sm:w-12 text-center">
-                                                    {user.rank <= 3 ? (
-                                                        <div
-                                                            className="flex justify-center">{getMedalIcon(user.rank)}</div>
-                                                    ) : (
-                                                        <span
-                                                            className="text-lg sm:text-xl font-bold text-muted-foreground">
-                            {user.rank}
-                          </span>
-                                                    )}
-                                                </div>
-
-                                                {/* Avatar and Name */}
-                                                <Avatar className="h-10 w-10 sm:h-12 sm:w-12 flex-shrink-0">
-                                                    <AvatarImage src={user.avatar ?? ''}/>
-                                                    <AvatarFallback>{user.name[0]}{user.surname[0]}</AvatarFallback>
-                                                </Avatar>
-
-                                                <div className="flex-1 min-w-0">
-                                                    <h3 className="font-semibold truncate text-sm sm:text-base">
-                                                        {user.name}
-                                                        {user.isCurrentUser && (
-                                                            <Badge variant="outline" className="ml-2 text-xs">
-                                                                Tu
-                                                            </Badge>
-                                                        )}
-                                                    </h3>
-                                                    <div
-                                                        className="flex items-center gap-2 sm:gap-4 text-xs sm:text-sm text-muted-foreground flex-wrap">
-                                                        <span>{user.totalRuns} corse</span>
-                                                        <span className="hidden xs:inline">•</span>
-                                                        <span className="hidden xs:inline">{user.totalDistance}km</span>
-                                                        <span className="hidden sm:inline">•</span>
-                                                        <span className="hidden sm:flex items-center gap-1">
-                            <Award className="h-3 w-3"/>
-                                                            {user.badges}
-                          </span>
-                                                    </div>
-                                                </div>
-
-                                                {/* Points/Runs based on filter */}
-                                                <div className="flex-shrink-0 text-right">
-                                                    <div
-                                                        className="text-base sm:text-xl font-bold">{getDisplayValue(user).toLocaleString()}</div>
-                                                    <div
-                                                        className="text-[10px] sm:text-xs text-muted-foreground">{getValueLabel()}</div>
-                                                </div>
-                                            </motion.div>
-                                        </div>
-                                    );
-                                })}
-                            </div>
-                        </Card>
-                    </motion.div>
                 )}
             </div>
+        </div>
+    );
+
+    if (error) {
+        return (
+            <div className="flex flex-col gap-6">
+                {header}
+                <ErrorState
+                    title={tc("loadError")}
+                    action={
+                        <button onClick={load} className="inline-flex min-h-11 items-center gap-2 rounded-md bg-surface-container px-4 text-label-lg text-on-surface hover:bg-surface-container-high">
+                            <RotateCcw className="size-4"/>{tc("retry")}
+                        </button>
+                    }
+                />
+            </div>
+        );
+    }
+
+    if (!data) {
+        return (
+            <div className="flex flex-col gap-6" aria-busy="true">
+                {header}
+                <Surface tone="low" className="grid grid-cols-3 items-end gap-4 p-6 sm:p-8">
+                    <Skeleton className="h-44"/><Skeleton className="h-52"/><Skeleton className="h-40"/>
+                </Surface>
+                <Surface className="flex flex-col gap-3 p-5">
+                    {Array.from({length: 4}).map((_, i) => <Skeleton key={i} className="h-12"/>)}
+                </Surface>
+            </div>
+        );
+    }
+
+    // XP has no timestamp, so the points ranking is always all-time; enrich each row with the other metric.
+    const pointsById = new Map(data.points.alltime.map(e => [e.id, e]));
+    const runsById = new Map(data.runs.alltime.map(e => [e.id, e]));
+    const source = metric === "points" ? data.points.alltime : data.runs[period];
+    const rows: Row[] = source.map(e => {
+        const p = pointsById.get(e.id);
+        const r = metric === "points" ? runsById.get(e.id) : e;
+        return {...e, xp: p?.points ?? 0, badgeCount: p?.badges ?? 0, runs: r?.totalRuns ?? 0, km: formatKm(r?.totalDistance ?? 0)};
+    });
+
+    const now = new Date();
+    const monthName = now.toLocaleDateString(locale, {month: "long", year: "numeric"});
+    const caption = metric === "points" || period === "alltime"
+        ? t("captionAll")
+        : period === "year" ? t("captionYear", {year: now.getFullYear()}) : t("captionMonth", {month: monthName.charAt(0).toUpperCase() + monthName.slice(1)});
+
+    const value = (r: Row) => (metric === "points" ? t("xp", {xp: r.xp}) : t("runsValue", {runs: r.runs}));
+    const me = rows.find(r => r.isCurrentUser);
+    const podium = [rows[1], rows[0], rows[2]];
+
+    return (
+        <div className="flex flex-col gap-6 animate-surface-enter">
+            {header}
+
+            {metric === "points" && (
+                <p className="flex items-start gap-2 text-body-sm text-on-surface-variant">
+                    <Info className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden/>{t("pointsNote")}
+                </p>
+            )}
+
+            {rows.length === 0 ? (
+                <EmptyState
+                    Icon={Trophy}
+                    title={t("emptyTitle")}
+                    description={t("emptyText")}
+                    action={
+                        <Link href={href(ROUTES.event())} className="inline-flex min-h-11 items-center gap-2 rounded-md bg-gradient-to-r from-primary to-brand-violet px-5 text-label-lg text-on-primary">
+                            {t("emptyCta")}<ArrowRight className="size-4"/>
+                        </Link>
+                    }
+                />
+            ) : (
+                <>
+                    <section aria-label={t("podium")} className="overflow-hidden rounded-xl border border-outline-variant bg-surface-container-low">
+                        <GradientStrip/>
+                        <div className="p-4 sm:p-8">
+                            <div className="mb-4 flex items-center justify-between gap-3">
+                                <span className="text-label-sm uppercase tracking-wider text-primary">{t("podium")}</span>
+                                <span className="text-label-sm text-on-surface-variant">{caption}</span>
+                            </div>
+                            <div className="mx-auto grid max-w-4xl grid-cols-3 items-end gap-2 sm:gap-6">
+                                {podium.map((r, i) => r ? (
+                                    <PodiumCard key={r.id} row={r} value={value(r)} place={t("place", {rank: r.rank})} you={t("you")}
+                                                detail={t("runsKm", {runs: r.runs, km: r.km})} badges={t("badges", {count: r.badgeCount})}/>
+                                ) : <div key={`empty-${i}`}/>)}
+                            </div>
+                        </div>
+                    </section>
+
+                    {rows.length > 3 && (
+                        <section aria-label={t("listAria")} className="overflow-hidden rounded-xl border border-outline-variant bg-surface-container-lowest">
+                            <div className="hidden grid-cols-12 gap-4 border-b border-outline-variant bg-surface-container-low px-6 py-3 text-label-sm text-on-surface-variant md:grid">
+                                <span className="col-span-1">{t("colPos")}</span>
+                                <span className="col-span-5">{t("colRunner")}</span>
+                                <span className="col-span-2 text-right">{t("colBadges")}</span>
+                                <span className="col-span-2 text-right">{t("colRuns")}</span>
+                                <span className="col-span-2 text-right">{metric === "points" ? t("colXp") : t("colRunsMetric")}</span>
+                            </div>
+                            <ul className="divide-y divide-outline-variant">
+                                {rows.slice(3).map(r => (
+                                    <li key={r.id}>
+                                        <RankRow row={r} value={value(r)} you={t("you")} detail={t("runsKm", {runs: r.runs, km: r.km})} badges={t("badges", {count: r.badgeCount})}/>
+                                    </li>
+                                ))}
+                            </ul>
+                        </section>
+                    )}
+                </>
+            )}
+
+            {me && me.rank > 3 && (
+                <div className="sticky bottom-20 z-20 lg:bottom-4">
+                    <div className="rounded-md border-2 border-primary bg-surface-container-lowest shadow-lg">
+                        <RankRow row={me} value={value(me)} you={t("you")} detail={t("runsKm", {runs: me.runs, km: me.km})} badges={t("badges", {count: me.badgeCount})} sticky/>
+                    </div>
+                </div>
+            )}
+            {!me && rows.length > 0 && (
+                <p className="rounded-md border border-dashed border-outline-variant px-4 py-3 text-center text-body-sm text-on-surface-variant">{t("notRanked")}</p>
+            )}
+        </div>
+    );
+}
+
+function PodiumCard({row, value, place, you, detail, badges}: { row: Row; value: string; place: string; you: string; detail: string; badges: string }) {
+    const first = row.rank === 1;
+    return (
+        <div
+            className={cn(
+                "flex min-w-0 flex-col items-center gap-2 rounded-xl bg-surface-container-lowest text-center sm:gap-3",
+                first ? "border-2 border-primary px-2 py-5 sm:p-6" : "border border-outline-variant px-2 py-4 sm:p-5",
+                row.isCurrentUser && !first && "border-primary/60",
+            )}
+        >
+            <span
+                className={cn(
+                    "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-mono text-mono-sm font-bold whitespace-nowrap",
+                    first ? "bg-primary text-on-primary" : "bg-surface-container text-on-surface",
+                )}
+            >
+                {first && <Crown className="size-3.5" aria-hidden/>}{place}
+            </span>
+            <Avatar name={row.name} surname={row.surname} src={row.avatar} size={first ? 64 : 48}
+                    className={cn(first && "ring-2 ring-primary ring-offset-2 ring-offset-surface-container-lowest")}/>
+            <div className="min-w-0 max-w-full">
+                <p className="truncate font-display text-label-lg text-on-surface sm:text-title-md">
+                    {row.name} {row.surname}.{row.isCurrentUser && <span className="text-primary"> {you}</span>}
+                </p>
+                <p className="hidden text-body-sm tabular-nums text-on-surface-variant sm:block">{detail}</p>
+            </div>
+            <div className="flex flex-col items-center gap-1.5 sm:flex-row sm:gap-2">
+                <span className="font-mono text-label-lg font-bold tabular-nums text-primary sm:text-title-md">{value}</span>
+                <span className="hidden rounded-full bg-surface-container px-2 py-0.5 text-label-sm tabular-nums text-on-surface-variant sm:inline">{badges}</span>
+            </div>
+        </div>
+    );
+}
+
+function RankRow({row, value, you, detail, badges, sticky}: { row: Row; value: string; you: string; detail: string; badges: string; sticky?: boolean }) {
+    return (
+        <div
+            className={cn(
+                "grid grid-cols-[2.5rem_1fr_auto] items-center gap-3 px-4 py-3 md:grid-cols-12 md:gap-4 md:px-6",
+                row.isCurrentUser && !sticky && "bg-primary/5",
+            )}
+        >
+            <span className={cn("font-mono tabular-nums md:col-span-1", row.isCurrentUser ? "text-title-md font-bold text-primary" : "text-mono-sm text-on-surface-variant")}>
+                #{row.rank}
+            </span>
+            <div className="flex min-w-0 items-center gap-3 md:col-span-5">
+                <Avatar name={row.name} surname={row.surname} src={row.avatar} size={40} className={cn(row.isCurrentUser && "ring-2 ring-primary")}/>
+                <div className="min-w-0">
+                    <p className="truncate text-label-lg text-on-surface">
+                        {row.name} {row.surname}.{row.isCurrentUser && <span className="text-primary"> {you}</span>}
+                    </p>
+                    <p className="truncate text-body-sm tabular-nums text-on-surface-variant md:hidden">{detail} · {badges}</p>
+                </div>
+            </div>
+            <span className="hidden text-right font-mono text-mono-sm tabular-nums text-on-surface-variant md:col-span-2 md:block">{badges}</span>
+            <span className="hidden text-right font-mono text-mono-sm tabular-nums text-on-surface-variant md:col-span-2 md:block">{detail}</span>
+            <span className={cn("text-right font-mono tabular-nums md:col-span-2", row.isCurrentUser ? "text-title-md font-bold text-primary" : "text-mono-sm text-on-surface")}>
+                {value}
+            </span>
         </div>
     );
 }

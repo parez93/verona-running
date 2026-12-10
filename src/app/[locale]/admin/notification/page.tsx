@@ -1,1461 +1,873 @@
-"use client"
+"use client";
 
-import { useEffect, useState } from "react"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Badge } from "@/components/ui/badge"
-import { Input } from "@/components/ui/input"
-import { Button } from "@/components/ui/button"
-import { Label } from "@/components/ui/label"
-import { Textarea } from "@/components/ui/textarea"
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
-import { Checkbox } from "@/components/ui/checkbox"
+import {useCallback, useEffect, useMemo, useState} from "react";
+import {useLocale, useTranslations} from "next-intl";
 import {
-    Dialog,
-    DialogContent,
-    DialogDescription,
-    DialogFooter,
-    DialogHeader,
-    DialogTitle,
-} from "@/components/ui/dialog"
+    ArrowDownWideNarrow,
+    ArrowUpNarrowWide,
+    Bell,
+    BellPlus,
+    BellRing,
+    CheckCircle2,
+    ChevronLeft,
+    ChevronRight,
+    Eye,
+    ListFilter,
+    Mail,
+    MailOpen,
+    Pencil,
+    Plus,
+    RotateCcw,
+    Search,
+    Trash2,
+    Users,
+    X,
+} from "lucide-react";
+import {toast} from "sonner";
+import {cn} from "@/lib/utils";
+import {Button} from "@/components/ui/button";
+import {Input} from "@/components/ui/input";
+import {Textarea} from "@/components/ui/textarea";
+import {Checkbox} from "@/components/ui/checkbox";
+import {Label} from "@/components/ui/label";
+import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from "@/components/ui/select";
+import {Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle} from "@/components/ui/dialog";
+import {Avatar, Chip, EmptyState, ErrorState, ProgressBar, Surface} from "@/components/vr/primitives";
+import {notificationVisual} from "@/components/vr/notificationVisual";
 import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from "@/components/ui/select"
-import {
-    Table,
-    TableBody,
-    TableCell,
-    TableHead,
-    TableHeader,
-    TableRow,
-} from "@/components/ui/table"
-import { Search, Bell, Edit, Trash2, Plus, Calendar, CheckCircle2, Users, Eye, ChevronLeft, ChevronRight, ArrowUpDown, ArrowUp, ArrowDown, Filter, X, UserCircle } from "lucide-react"
-import { format } from "date-fns"
-import { it } from "date-fns/locale"
-import { toast } from "sonner"
+    AdminHeader,
+    AdminKpi,
+    AdminSearch,
+    ConfirmDialog,
+    Field,
+    IconAction,
+    Segmented,
+    TableSkeleton,
+    tdClass,
+    thClass,
+} from "@/components/vr/admin/AdminUi";
 
-// Tipi estesi (adattati alla shape backend)
 interface User {
-    id: string
-    name: string
-    surname: string
-    img_base64?: string
-}
-
-interface NotificationView {
-    userId: string
-    viewedAt: string | null
+    id: string;
+    name: string;
+    surname: string;
+    email?: string;
+    img_base64?: string | null;
 }
 
 interface Notification {
-    id: number
-    type: "badge" | "event" | "challenge" | "leaderboard" | "achievement" | "software"
-    title: string
-    message: string
-    timestamp: string // ISO string
-    read?: boolean // derived from viewedBy vs assignedUsers or meta.admin_read
-    icon?: string | null
-    actionUrl?: string | null
-    assignedTo: "all" | string[] // "all" o array di user IDs
-    assignedUsers?: User[] // populated from admin-list
-    viewedBy: {
-        userId: string,
-        psn_id: string, is_read: boolean, viewed_at: string, psn_data?: User }[] // raw from backend
-    // meta and other DB fields preserved
-    [key: string]: any
+    id: number;
+    type: NotificationType;
+    title: string;
+    message: string;
+    timestamp: string;
+    icon?: string | null;
+    actionUrl?: string | null;
+    assignedTo: "all" | string[];
+    assignedUsers?: User[];
+    viewedBy: { psn_id?: string; userId?: string; is_read?: boolean; viewed_at?: string; psn_data?: User }[];
+    meta?: Record<string, unknown> & { admin_read?: boolean };
 }
 
-// Dialog / UI state types
-type DialogMode = "create" | "edit" | null
-type SortField = "date" | "title" | "type" | "views" | "status"
-type SortDirection = "asc" | "desc"
+type Viewer = { userId: string; viewedAt: string | null; user?: User };
+type ViewingNotification = Notification & { viewers: Viewer[] };
 
-const notificationTypes = ["badge", "event", "challenge", "leaderboard", "software", "achievement"] as const
-const typeLabels: Record<typeof notificationTypes[number], string> = {
-    badge: "Badge",
-    event: "Evento",
-    challenge: "Sfida",
-    leaderboard: "Classifica",
-    achievement: "Achievement",
-    software: "Novità"
+type DialogMode = "create" | "edit" | null;
+type SortField = "date" | "title" | "type" | "views" | "status";
+type SortDirection = "asc" | "desc";
+
+const notificationTypes = ["event", "badge", "achievement", "challenge", "leaderboard", "software"] as const;
+type NotificationType = typeof notificationTypes[number];
+
+const EMPTY_FORM = {
+    type: "event" as NotificationType,
+    title: "",
+    message: "",
+    icon: "",
+    actionUrl: "",
+    read: false,
+    assignToAll: true,
+    selectedUsers: [] as string[],
+};
+
+const isRead = (n: Notification) => !!(n.meta?.admin_read ?? (n.viewedBy && n.viewedBy.length > 0));
+const viewsCount = (n: Notification) => (Array.isArray(n.viewedBy) ? n.viewedBy.length : 0);
+
+function TypeIcon({type, icon, size = "md"}: { type?: string; icon?: string | null; size?: "md" | "lg" }) {
+    const {Icon, tone} = notificationVisual(type);
+    return (
+        <span className={cn("grid shrink-0 place-items-center rounded-full", tone, size === "md" ? "size-10" : "size-12")}>
+            {icon ? <span className={size === "md" ? "text-xl" : "text-2xl"} aria-hidden>{icon}</span> : <Icon className="size-5"/>}
+        </span>
+    );
 }
 
-const typeColors: Record<typeof notificationTypes[number], string> = {
-    badge: "bg-[#e67e22]",
-    event: "bg-blue-600",
-    challenge: "bg-purple-600",
-    leaderboard: "bg-green-600",
-    achievement: "bg-yellow-600",
-    software: "bg-red-600"
-}
-
-// ------------------------------
-// Stato componente (inizialmente vuoto; popolato via API)
-// ------------------------------
 export default function AdminNotifichePage() {
-    // dati
-    const [notifications, setNotifications] = useState<Notification[]>([])
-    const [users, setUsers] = useState<User[]>([])
+    const t = useTranslations("uiAdmin.notifications");
+    const tc = useTranslations("uiAdmin.common");
+    const locale = useLocale();
 
-    // UI state
-    const [searchQuery, setSearchQuery] = useState("")
-    const [dialogMode, setDialogMode] = useState<DialogMode>(null)
-    const [editingNotification, setEditingNotification] = useState<Notification | null>(null)
-    const [viewingNotification, setViewingNotification] = useState<Notification | null>(null)
-    const [notificationForm, setNotificationForm] = useState({
-        type: "event" as Notification["type"],
-        title: "",
-        message: "",
-        icon: "",
-        actionUrl: "",
-        read: false,
-        assignToAll: true,
-        selectedUsers: [] as string[]
-    })
+    const [notifications, setNotifications] = useState<Notification[]>([]);
+    const [users, setUsers] = useState<User[]>([]);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState(false);
+    const [totalCount, setTotalCount] = useState(0);
 
-    // Paginazione
-    const [currentPage, setCurrentPage] = useState(1)
-    const [itemsPerPage, setItemsPerPage] = useState(10)
+    const [searchQuery, setSearchQuery] = useState("");
+    const [debouncedQ, setDebouncedQ] = useState("");
+    const [filterType, setFilterType] = useState<string>("all");
+    const [filterStatus, setFilterStatus] = useState<string>("all");
+    const [filterUser, setFilterUser] = useState<string>("all");
+    const [sortField, setSortField] = useState<SortField>("date");
+    const [sortDirection, setSortDirection] = useState<SortDirection>("desc");
+    const [currentPage, setCurrentPage] = useState(1);
+    const [itemsPerPage, setItemsPerPage] = useState(10);
 
-    const [totalCount, setTotalCount] = useState(0)
+    const [dialogMode, setDialogMode] = useState<DialogMode>(null);
+    const [editingNotification, setEditingNotification] = useState<Notification | null>(null);
+    const [notificationForm, setNotificationForm] = useState(EMPTY_FORM);
+    const [recipientQuery, setRecipientQuery] = useState("");
+    const [saving, setSaving] = useState(false);
 
-    // Ordinamento
-    const [sortField, setSortField] = useState<SortField>("date")
-    const [sortDirection, setSortDirection] = useState<SortDirection>("desc")
+    const [viewingNotification, setViewingNotification] = useState<ViewingNotification | null>(null);
+    const [deleting, setDeleting] = useState<Notification | null>(null);
+    const [busy, setBusy] = useState(false);
 
-    // Filtri
-    const [filterType, setFilterType] = useState<string>("all")
-    const [filterStatus, setFilterStatus] = useState<string>("all")
-    const [filterUser, setFilterUser] = useState<string>("all")
+    const formatDate = (iso?: string | null) => {
+        if (!iso) return "—";
+        const d = new Date(iso);
+        return Number.isNaN(d.getTime())
+            ? "—"
+            : d.toLocaleString(locale, {day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit"});
+    };
+    const formatDay = (iso: string) => {
+        const d = new Date(iso);
+        return Number.isNaN(d.getTime()) ? "—" : d.toLocaleDateString(locale, {day: "2-digit", month: "short", year: "numeric"});
+    };
+    const formatTime = (iso: string) => {
+        const d = new Date(iso);
+        return Number.isNaN(d.getTime()) ? "" : d.toLocaleTimeString(locale, {hour: "2-digit", minute: "2-digit"});
+    };
+    const typeLabel = (type: string) => (notificationTypes as readonly string[]).includes(type) ? t(`types.${type as NotificationType}`) : type;
+    const getUserById = (userId: string) => users.find(u => u.id === userId);
+    const assignedCount = (n: Notification) => (n.assignedTo === "all" ? users.length : n.assignedTo.length);
 
-    // Loading state
-    const [loading, setLoading] = useState(false)
-
-    // Helper functions - MUST be defined before sortedNotifications
-    const formatDate = (dateIso: string | Date | undefined) => {
+    const fetchUsers = useCallback(async () => {
         try {
-            const d = typeof dateIso === "string" ? new Date(dateIso) : (dateIso || new Date())
-            return format(d, "dd/MM/yyyy HH:mm", { locale: it })
-        } catch {
-            return "N/A"
+            const res = await fetch(`/api/user/admin`);
+            if (!res.ok) throw new Error("users");
+            const json = await res.json();
+            setUsers(json?.data ?? json ?? []);
+        } catch (err) {
+            console.error("fetchUsers", err);
+            toast.error(t("toast.usersError"));
         }
-    }
+    }, [t]);
 
-    const getInitials = (name: string, surname: string) => {
-        return `${name.charAt(0)}${surname.charAt(0)}`.toUpperCase()
-    }
-
-    const getUserById = (userId: string) => {
-        return users.find(u => u.id === userId)
-    }
-
-    const getAssignedUsersCount = (notification: Notification) => {
-        if (notification.assignedTo === "all") return users.length
-        return Array.isArray(notification.assignedTo) ? notification.assignedTo.length : 0
-    }
-
-    const getViewedUsersCount = (notification: Notification) => {
-        return Array.isArray(notification.viewedBy) ? notification.viewedBy.length : 0
-    }
-
-    // Conta filtri attivi
-    const getActiveFiltersCount = () => {
-        let count = 0
-        if (filterType !== "all") count++
-        if (filterStatus !== "all") count++
-        if (filterUser !== "all") count++
-        if (searchQuery.trim() !== "") count++
-        return count
-    }
-
-    // ----------------------------
-    // Fetch utenti e notifiche (API)
-    // ----------------------------
-    const fetchUsers = async () => {
+    const fetchNotifications = useCallback(async () => {
+        setLoading(true);
+        setError(false);
         try {
-            const res = await fetch(`/api/user/admin`)
-            if (!res.ok) throw new Error("Errore caricamento utenti")
-            const json = await res.json()
-            // assumiamo json.data o json
-            const list = json?.data ?? json
-            setUsers(list || [])
-        } catch (err: any) {
-            console.error("fetchUsers", err)
-            toast.error("Impossibile caricare la lista utenti")
-        }
-    }
+            const params = new URLSearchParams();
+            params.set("page", String(currentPage));
+            params.set("perPage", String(itemsPerPage));
+            if (debouncedQ) params.set("q", debouncedQ);
+            if (filterType !== "all") params.set("type", filterType);
+            if (filterUser !== "all") params.set("assignedTo", filterUser);
+            if (filterStatus !== "all") params.set("read", filterStatus);
 
-    // Fetch notifiche: query builder basato sui filtri
-    const fetchNotifications = async (opts?: { page?: number, perPage?: number }) => {
-        try {
-            setLoading(true)
-            const page = opts?.page ?? currentPage
-            const perPage = opts?.perPage ?? itemsPerPage
-            const params = new URLSearchParams()
-            params.set("page", String(page))
-            params.set("perPage", String(perPage))
-            if (searchQuery) params.set("q", searchQuery)
-            if (filterType !== "all") params.set("type", filterType)
-            if (filterUser !== "all") params.set("assignedTo", filterUser)
-            if (filterStatus === "read") params.set("read", "read")
-            if (filterStatus === "unread") params.set("read", "unread")
-
-            const res = await fetch(`/api/notifications/admin?${params.toString()}`)
-            if (!res.ok) {
-                const text = await res.text()
-                throw new Error(text || "Errore caricamento notifiche")
-            }
-            const json = await res.json()
-            // backend returns { data, count, page, perPage }
-            const data = json?.data ?? []
-            // mappiamo shape: convertiamo created_at -> timestamp e populated assignedUsers/viewedBy
-            const mapped = (data || []).map((n: any) => ({
+            const res = await fetch(`/api/notifications/admin?${params.toString()}`);
+            if (!res.ok) throw new Error((await res.text()) || "notifications");
+            const json = await res.json();
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            const mapped = (json?.data ?? []).map((n: any) => ({
                 ...n,
-                id: n.id,
-                type: n.type,
-                title: n.title,
-                message: n.message,
                 timestamp: n.created_at ?? n.timestamp ?? new Date().toISOString(),
                 icon: n.icon ?? null,
                 actionUrl: n.action_url ?? n.actionUrl ?? null,
-                // assignedTo può venire come psn_ntf list oppure assign_to_all
+                // eslint-disable-next-line @typescript-eslint/no-explicit-any
                 assignedTo: n.assign_to_all ? "all" : (Array.isArray(n.psn_ntf) ? n.psn_ntf.map((r: any) => r.psn_id) : (n.assignedUsers ? n.assignedUsers.map((u: any) => u.id) : "all")),
+                // eslint-disable-next-line @typescript-eslint/no-explicit-any
                 assignedUsers: Array.isArray(n.psn_ntf) ? n.psn_ntf.map((r: any) => r.psn_data).filter(Boolean) : (n.assignedUsers ?? []),
                 viewedBy: Array.isArray(n.ntf_view) ? n.ntf_view : (n.viewedBy ?? []),
-                meta: n.meta ?? {}
-            })) as Notification[]
-
-            console.log(json)
-            setNotifications(mapped)
-            // reset pagination to provided pages
-            setCurrentPage(json?.page ?? page)
-            setTotalCount(json.totalCount)
-        } catch (err: any) {
-            console.error("fetchNotifications", err)
-            toast.error("Impossibile caricare le notifiche")
+                meta: n.meta ?? {},
+            })) as Notification[];
+            setNotifications(mapped);
+            setTotalCount(json?.totalCount ?? mapped.length);
+        } catch (err) {
+            console.error("fetchNotifications", err);
+            setError(true);
         } finally {
-            setLoading(false)
+            setLoading(false);
         }
-    }
-
-    // Caricamento iniziale
-    useEffect(() => {
-        fetchUsers()
-        fetchNotifications({ page: 1, perPage: itemsPerPage })
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [])
+    }, [currentPage, itemsPerPage, debouncedQ, filterType, filterUser, filterStatus]);
 
     useEffect(() => {
-        fetchNotifications({ page: currentPage, perPage: itemsPerPage })
-    }, [currentPage])
+        fetchUsers();
+    }, [fetchUsers]);
 
-    // Ricarica quando cambiano filtri/pagina/perPage/search
     useEffect(() => {
-        // debounce minimo: semplice timeout
-        const t = setTimeout(() => {
-            fetchNotifications({ page: 1, perPage: itemsPerPage })
-        }, 250)
-        return () => clearTimeout(t)
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [searchQuery, filterType, filterStatus, filterUser, itemsPerPage])
+        fetchNotifications();
+    }, [fetchNotifications]);
 
-    // Filtra notifiche in base alla ricerca e filtri (client-side supplementare)
-    const filteredNotifications = notifications.filter(notification => {
-        const matchesSearch =
-            notification.title?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-            notification.message?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-            notification.type?.toLowerCase().includes(searchQuery.toLowerCase())
+    useEffect(() => {
+        const timer = setTimeout(() => {
+            setDebouncedQ(searchQuery.trim());
+            setCurrentPage(1);
+        }, 300);
+        return () => clearTimeout(timer);
+    }, [searchQuery]);
 
-        const matchesType = filterType === "all" || notification.type === filterType
-        // read dedotto: se meta.admin_read presente usalo, altrimenti consideriamo viewedBy non vuoto come letta per tutti
-        const isReadFlag = notification.meta?.admin_read ?? (notification.viewedBy && notification.viewedBy.length > 0)
-        const matchesStatus = filterStatus === "all" ||
-            (filterStatus === "read" && isReadFlag) ||
-            (filterStatus === "unread" && !isReadFlag)
+    const setFilter = (setter: (v: string) => void) => (v: string) => {
+        setter(v);
+        setCurrentPage(1);
+    };
 
-        // Filtro per utente: controlla se l'utente è tra gli assegnati
-        const matchesUser = filterUser === "all" ||
-            notification.assignedTo === "all" ||
-            (Array.isArray(notification.assignedTo) && notification.assignedTo.includes(filterUser))
+    const visibleNotifications = useMemo(() => {
+        const q = searchQuery.trim().toLowerCase();
+        const list = notifications.filter(n => {
+            const matchesSearch = !q || [n.title, n.message, n.type].some(v => v?.toLowerCase().includes(q));
+            const matchesType = filterType === "all" || n.type === filterType;
+            const read = isRead(n);
+            const matchesStatus = filterStatus === "all" || (filterStatus === "read" && read) || (filterStatus === "unread" && !read);
+            const matchesUser = filterUser === "all" || n.assignedTo === "all" || n.assignedTo.includes(filterUser);
+            return matchesSearch && matchesType && matchesStatus && matchesUser;
+        });
+        return list.sort((a, b) => {
+            let cmp = 0;
+            switch (sortField) {
+                case "date":
+                    cmp = new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime();
+                    break;
+                case "title":
+                    cmp = (a.title || "").localeCompare(b.title || "");
+                    break;
+                case "type":
+                    cmp = (a.type || "").localeCompare(b.type || "");
+                    break;
+                case "views":
+                    cmp = viewsCount(a) - viewsCount(b);
+                    break;
+                case "status":
+                    cmp = Number(isRead(a)) - Number(isRead(b));
+                    break;
+            }
+            return sortDirection === "asc" ? cmp : -cmp;
+        });
+    }, [notifications, searchQuery, filterType, filterStatus, filterUser, sortField, sortDirection]);
 
-        return matchesSearch && matchesType && matchesStatus && matchesUser
-    })
+    const totalPages = Math.max(1, Math.ceil(totalCount / itemsPerPage));
+    const unreadCount = notifications.filter(n => !isRead(n)).length;
 
-    // Ordina notifiche
-    const sortedNotifications = [...filteredNotifications].sort((a, b) => {
-        let comparison = 0
-
-        switch (sortField) {
-            case "date":
-                comparison = new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime()
-                break
-            case "title":
-                comparison = (a.title || "").localeCompare(b.title || "")
-                break
-            case "type":
-                comparison = (a.type || "").localeCompare(b.type || "")
-                break
-            case "views":
-                comparison = getViewedUsersCount(a) - getViewedUsersCount(b)
-                break
-            case "status":
-                const aRead = a.meta?.admin_read ?? (a.viewedBy && a.viewedBy.length > 0)
-                const bRead = b.meta?.admin_read ?? (b.viewedBy && b.viewedBy.length > 0)
-                comparison = (aRead ? 1 : 0) - (bRead ? 1 : 0)
-                break
-        }
-
-        return sortDirection === "asc" ? comparison : -comparison
-    })
-
-    // Paginazione client (UI)
-    const totalPages = Math.ceil(totalCount / itemsPerPage || 1)
-    const startIndex = (currentPage - 1) * itemsPerPage
-    const endIndex = startIndex + itemsPerPage
-/*
-    const paginatedNotifications = sortedNotifications.slice(startIndex, endIndex)
-*/
-    const paginatedNotifications = sortedNotifications
-
-    const unreadCount = notifications.filter(n => !(n.meta?.admin_read ?? (n.viewedBy && n.viewedBy.length > 0))).length
-
-    const handleSort = (field: SortField) => {
-        if (sortField === field) {
-            setSortDirection(sortDirection === "asc" ? "desc" : "asc")
-        } else {
-            setSortField(field)
-            setSortDirection("desc")
-        }
-        setCurrentPage(1)
-    }
-
-    const getSortIcon = (field: SortField) => {
-        if (sortField !== field) {
-            return <ArrowUpDown className="h-4 w-4 ml-1 text-muted-foreground" />
-        }
-        return sortDirection === "asc" ? (
-            <ArrowUp className="h-4 w-4 ml-1 text-[#e67e22]" />
-        ) : (
-            <ArrowDown className="h-4 w-4 ml-1 text-[#e67e22]" />
-        )
-    }
-
-    const handlePageChange = (page: number) => {
-        console.log(page,totalPages)
-        setCurrentPage(Math.max(1, Math.min(page, totalPages)))
-    }
-
-    const handleItemsPerPageChange = (value: string) => {
-        setItemsPerPage(parseInt(value))
-        setCurrentPage(1)
+    const activeFilters: { key: string; label: string; clear: () => void }[] = [];
+    if (searchQuery.trim()) activeFilters.push({key: "q", label: `“${searchQuery.trim()}”`, clear: () => setSearchQuery("")});
+    if (filterType !== "all") activeFilters.push({key: "type", label: typeLabel(filterType), clear: () => setFilter(setFilterType)("all")});
+    if (filterStatus !== "all") activeFilters.push({key: "status", label: t(`filters.${filterStatus as "read" | "unread"}`), clear: () => setFilter(setFilterStatus)("all")});
+    if (filterUser !== "all") {
+        const u = getUserById(filterUser);
+        activeFilters.push({key: "user", label: u ? `${u.name} ${u.surname}` : filterUser, clear: () => setFilter(setFilterUser)("all")});
     }
 
     const resetFilters = () => {
-        setSearchQuery("")
-        setFilterType("all")
-        setFilterStatus("all")
-        setFilterUser("all")
-        setSortField("date")
-        setSortDirection("desc")
-        setCurrentPage(1)
-    }
+        setSearchQuery("");
+        setFilterType("all");
+        setFilterStatus("all");
+        setFilterUser("all");
+        setSortField("date");
+        setSortDirection("desc");
+        setCurrentPage(1);
+    };
 
-    // ---------- CRUD handlers (API) ----------
-    const handleCreateClick = () => {
-        setDialogMode("create")
+    // ---------- CRUD ----------
+    const openCreate = () => {
+        setDialogMode("create");
+        setEditingNotification(null);
+        setNotificationForm(EMPTY_FORM);
+        setRecipientQuery("");
+    };
+
+    const openEdit = (n: Notification) => {
+        setDialogMode("edit");
+        setEditingNotification(n);
+        setRecipientQuery("");
         setNotificationForm({
-            type: "event",
-            title: "",
-            message: "",
-            icon: "",
-            actionUrl: "",
-            read: false,
-            assignToAll: true,
-            selectedUsers: []
-        })
-    }
+            type: n.type,
+            title: n.title,
+            message: n.message,
+            icon: n.icon || "",
+            actionUrl: n.actionUrl || "",
+            read: n.meta?.admin_read ?? false,
+            assignToAll: n.assignedTo === "all",
+            selectedUsers: n.assignedTo === "all" ? [] : n.assignedTo,
+        });
+    };
 
-    const handleEditClick = (notification: Notification) => {
-        setDialogMode("edit")
-        setEditingNotification(notification)
-        setNotificationForm({
-            type: notification.type,
-            title: notification.title,
-            message: notification.message,
-            icon: notification.icon || "",
-            actionUrl: notification.actionUrl || "",
-            read: notification.meta?.admin_read ?? false,
-            assignToAll: notification.assignedTo === "all",
-            selectedUsers: notification.assignedTo === "all" ? [] : (Array.isArray(notification.assignedTo) ? notification.assignedTo : [])
-        })
-    }
+    const closeComposer = () => {
+        if (saving) return;
+        setDialogMode(null);
+        setEditingNotification(null);
+    };
 
-    const handleViewClick = async (notification: Notification) => {
+    const openDetail = async (n: Notification) => {
         try {
-            // Fetch dettagli completi (assigned users + viewedBy)
-            const res = await fetch(`/api/notifications/admin/${notification.id}`)
-            if (!res.ok) throw new Error("Errore caricamento dettagli")
-            const json = await res.json()
-            const ntf = json?.notification ?? {}
-            // mappa i campi come nella UI
-            const mapped = {
-                ...notification,
-                title: ntf.title ?? notification.title,
-                message: ntf.message ?? notification.message,
-                icon: ntf.icon ?? notification.icon,
-                assignedTo: ntf.assign_to_all ? "all" : (Array.isArray(ntf.assignedUsers) ? ntf.assignedUsers.map((u: any) => u.id) : notification.assignedTo),
-                assignedUsers: ntf.assignedUsers ?? notification.assignedUsers ?? [],
-                viewedBy: (json?.viewedBy ?? []).map((v: any) => ({ userId: v.id ?? v.psn_id, viewedAt: v.viewedAt ?? v.viewed_at })) // normalize
-            }
-            setViewingNotification(mapped as Notification)
-            console.log('setViewingNotification', mapped)
-        } catch (err: any) {
-            console.error("handleViewClick", err)
-            toast.error("Impossibile caricare i dettagli della notifica")
+            const res = await fetch(`/api/notifications/admin/${n.id}`);
+            if (!res.ok) throw new Error("detail");
+            const json = await res.json();
+            const ntf = json?.notification ?? {};
+            const assigned: User[] = (json?.assignedUsers ?? []).filter(Boolean);
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            const viewers: Viewer[] = (json?.viewedBy ?? []).map((v: any) => ({
+                userId: v.id ?? v.psn_id,
+                viewedAt: v.viewedAt ?? v.viewed_at ?? null,
+                user: v.id ? v : undefined,
+            }));
+            setViewingNotification({
+                ...n,
+                title: ntf.title ?? n.title,
+                message: ntf.message ?? n.message,
+                icon: ntf.icon ?? n.icon,
+                assignedTo: ntf.assign_to_all ? "all" : (assigned.length ? assigned.map(u => u.id) : n.assignedTo),
+                assignedUsers: assigned.length ? assigned : n.assignedUsers,
+                viewers,
+            });
+        } catch (err) {
+            console.error("openDetail", err);
+            toast.error(t("toast.detailError"));
         }
-    }
+    };
 
     const handleSave = async () => {
         if (!notificationForm.title.trim() || !notificationForm.message.trim()) {
-            toast.error("Titolo e messaggio sono obbligatori")
-            return
+            toast.error(t("toast.required"));
+            return;
         }
-
         if (!notificationForm.assignToAll && notificationForm.selectedUsers.length === 0) {
-            toast.error("Devi selezionare almeno un utente o assegnare a tutti")
-            return
+            toast.error(t("toast.recipientsRequired"));
+            return;
         }
-
+        const payload = {
+            type: notificationForm.type,
+            title: notificationForm.title.trim(),
+            message: notificationForm.message.trim(),
+            icon: notificationForm.icon.trim() || null,
+            actionUrl: notificationForm.actionUrl.trim() || null,
+            assignToAll: notificationForm.assignToAll,
+            assignedUsers: notificationForm.assignToAll ? [] : notificationForm.selectedUsers,
+        };
+        setSaving(true);
         try {
             if (dialogMode === "create") {
-                const payload = {
-                    type: notificationForm.type,
-                    title: notificationForm.title.trim(),
-                    message: notificationForm.message.trim(),
-                    icon: notificationForm.icon.trim() || null,
-                    actionUrl: notificationForm.actionUrl.trim() || null,
-                    assignToAll: notificationForm.assignToAll,
-                    assignedUsers: notificationForm.assignToAll ? [] : notificationForm.selectedUsers,
-                    meta: { admin_read: !!notificationForm.read }
-                }
                 const res = await fetch(`/api/notifications/admin`, {
                     method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify(payload)
-                })
-                if (!res.ok) throw new Error("Errore creazione notifica")
-                const json = await res.json()
-                const created = json?.data ?? json
-                // ricarica lista
-                await fetchNotifications({ page: 1, perPage: itemsPerPage })
-                toast.success("Notifica creata con successo")
+                    headers: {"Content-Type": "application/json"},
+                    body: JSON.stringify({...payload, meta: {admin_read: !!notificationForm.read}}),
+                });
+                if (!res.ok) throw new Error("create");
+                if (currentPage === 1) await fetchNotifications();
+                else setCurrentPage(1);
+                toast.success(t("toast.created"));
             } else if (dialogMode === "edit" && editingNotification) {
-                const payload = {
-                    type: notificationForm.type,
-                    title: notificationForm.title.trim(),
-                    message: notificationForm.message.trim(),
-                    icon: notificationForm.icon.trim() || null,
-                    actionUrl: notificationForm.actionUrl.trim() || null,
-                    assignToAll: notificationForm.assignToAll,
-                    assignedUsers: notificationForm.assignToAll ? [] : notificationForm.selectedUsers,
-                    meta: { ...(editingNotification.meta ?? {}), admin_read: !!notificationForm.read }
-                }
                 const res = await fetch(`/api/notifications/admin/${editingNotification.id}`, {
                     method: "PUT",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify(payload)
-                })
-                if (!res.ok) throw new Error("Errore aggiornamento notifica")
-                await fetchNotifications({ page: currentPage, perPage: itemsPerPage })
-                toast.success("Notifica modificata con successo")
+                    headers: {"Content-Type": "application/json"},
+                    body: JSON.stringify({...payload, meta: {...(editingNotification.meta ?? {}), admin_read: !!notificationForm.read}}),
+                });
+                if (!res.ok) throw new Error("update");
+                await fetchNotifications();
+                toast.success(t("toast.updated"));
             }
-            setDialogMode(null)
-            setEditingNotification(null)
-        } catch (err: any) {
-            console.error("handleSave", err)
-            toast.error("Impossibile salvare la notifica")
+            setDialogMode(null);
+            setEditingNotification(null);
+        } catch (err) {
+            console.error("handleSave", err);
+            toast.error(t("toast.saveError"));
+        } finally {
+            setSaving(false);
         }
-    }
+    };
 
-    const handleDeleteNotification = async (notificationId: number, notificationTitle: string) => {
-        if (!confirm(`Sei sicuro di voler eliminare la notifica "${notificationTitle}"?`)) return
+    const confirmDelete = async () => {
+        if (!deleting) return;
+        setBusy(true);
         try {
-            const res = await fetch(`/api/notifications/admin/${notificationId}`, { method: "DELETE" })
-            if (!res.ok) throw new Error("Errore eliminazione")
-            // ricarica
-            await fetchNotifications({ page: currentPage, perPage: itemsPerPage })
-            toast.success("Notifica eliminata con successo")
-        } catch (err: any) {
-            console.error("handleDeleteNotification", err)
-            toast.error("Impossibile eliminare la notifica")
+            const res = await fetch(`/api/notifications/admin/${deleting.id}`, {method: "DELETE"});
+            if (!res.ok) throw new Error("delete");
+            await fetchNotifications();
+            toast.success(t("toast.deleted"));
+            setDeleting(null);
+        } catch (err) {
+            console.error("delete", err);
+            toast.error(t("toast.deleteError"));
+        } finally {
+            setBusy(false);
         }
-    }
+    };
 
-    const handleToggleRead = async (notificationId: number) => {
+    const handleToggleRead = async (n: Notification) => {
         try {
-            // Toggle admin_read in meta
-            const ntf = notifications.find(n => n.id === notificationId)
-            if (!ntf) return
-            const current = !!ntf.meta?.admin_read
-            const payload = { meta: { ...(ntf.meta ?? {}), admin_read: !current } }
-            const res = await fetch(`/api/notifications/admin/${notificationId}`, {
+            const current = !!n.meta?.admin_read;
+            const res = await fetch(`/api/notifications/admin/${n.id}`, {
                 method: "PUT",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify(payload)
-            })
-            if (!res.ok) throw new Error("Errore toggle read")
-            // aggiorna localmente
-            setNotifications(prev => prev.map(n => n.id === notificationId ? { ...n, meta: { ...(n.meta ?? {}), admin_read: !current } } : n))
-        } catch (err: any) {
-            console.error("handleToggleRead", err)
-            toast.error("Impossibile aggiornare lo stato di lettura")
+                headers: {"Content-Type": "application/json"},
+                body: JSON.stringify({meta: {...(n.meta ?? {}), admin_read: !current}}),
+            });
+            if (!res.ok) throw new Error("toggle");
+            setNotifications(prev => prev.map(x => (x.id === n.id ? {...x, meta: {...(x.meta ?? {}), admin_read: !current}} : x)));
+        } catch (err) {
+            console.error("toggleRead", err);
+            toast.error(t("toast.readError"));
         }
-    }
+    };
 
-    const handleCloseDialog = () => {
-        setDialogMode(null)
-        setEditingNotification(null)
-    }
+    const toggleRecipient = (id: string) =>
+        setNotificationForm(f => ({
+            ...f,
+            selectedUsers: f.selectedUsers.includes(id) ? f.selectedUsers.filter(x => x !== id) : [...f.selectedUsers, id],
+        }));
+
+    const recipientList = useMemo(() => {
+        const q = recipientQuery.trim().toLowerCase();
+        if (!q) return users;
+        return users.filter(u => [u.name, u.surname, `${u.name} ${u.surname}`, u.email].some(v => v?.toLowerCase().includes(q)));
+    }, [users, recipientQuery]);
+
+    // ---------- UI pieces ----------
+    const viewsButton = (n: Notification) => {
+        const total = assignedCount(n);
+        const views = viewsCount(n);
+        return (
+            <button
+                type="button"
+                onClick={() => openDetail(n)}
+                className="group flex min-h-11 w-full min-w-24 flex-col justify-center gap-1.5 rounded-md px-2 text-left transition hover:bg-surface-container"
+                aria-label={t("viewsAria", {views, total})}
+            >
+                <span className="flex items-center gap-1.5 font-mono text-mono-sm text-on-surface">
+                    <Eye className="size-4 text-on-surface-variant group-hover:text-primary"/>{views}<span className="text-on-surface-variant">/ {total}</span>
+                </span>
+                <ProgressBar value={total ? (views / total) * 100 : 0} className="h-1.5" tone="primary"/>
+            </button>
+        );
+    };
+
+    const recipientsLabel = (n: Notification) =>
+        n.assignedTo === "all" ? (
+            <Chip tone="primary"><Users className="size-3.5"/>{t("recipients.all")}</Chip>
+        ) : (
+            <Chip>{t("recipients.count", {count: n.assignedTo.length})}</Chip>
+        );
+
+    const rowActions = (n: Notification) => {
+        const read = !!n.meta?.admin_read;
+        return (
+            <>
+                <IconAction label={read ? t("actions.markUnread") : t("actions.markRead")} Icon={read ? MailOpen : Mail} onClick={() => handleToggleRead(n)}/>
+                <IconAction label={t("actions.edit")} Icon={Pencil} onClick={() => openEdit(n)}/>
+                <IconAction label={t("actions.delete")} Icon={Trash2} tone="danger" onClick={() => setDeleting(n)}/>
+            </>
+        );
+    };
+
+    const unreadDot = (n: Notification) =>
+        !isRead(n) && <span className="size-2 shrink-0 rounded-full bg-brand-coral" title={t("filters.unread")}/>;
+
+    const pagination = (
+        <div className="flex flex-col gap-3 border-t border-outline-variant px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-center gap-2">
+                <Label htmlFor="per-page" className="text-label-sm text-on-surface-variant">{t("pagination.perPage")}</Label>
+                <Select value={String(itemsPerPage)} onValueChange={v => {
+                    setItemsPerPage(parseInt(v, 10));
+                    setCurrentPage(1);
+                }}>
+                    <SelectTrigger id="per-page" size="sm" className="w-20"><SelectValue/></SelectTrigger>
+                    <SelectContent>
+                        {["5", "10", "25", "50"].map(v => <SelectItem key={v} value={v}>{v}</SelectItem>)}
+                    </SelectContent>
+                </Select>
+            </div>
+            <div className="flex items-center justify-between gap-2 sm:justify-end">
+                <Button variant="outline" size="sm" className="h-11 sm:h-9" disabled={currentPage <= 1 || loading}
+                        onClick={() => setCurrentPage(p => Math.max(1, p - 1))}>
+                    <ChevronLeft/><span className="sr-only sm:not-sr-only">{t("pagination.prev")}</span>
+                </Button>
+                <span className="whitespace-nowrap px-2 font-mono text-mono-sm text-on-surface-variant">{t("pagination.page", {page: currentPage, total: totalPages})}</span>
+                <Button variant="outline" size="sm" className="h-11 sm:h-9" disabled={currentPage >= totalPages || loading}
+                        onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}>
+                    <span className="sr-only sm:not-sr-only">{t("pagination.next")}</span><ChevronRight/>
+                </Button>
+            </div>
+        </div>
+    );
+
+    const previewVisual = notificationVisual(notificationForm.type);
+
+    const viewerRow = (key: string, user: User | undefined, subtitle: string, seen: boolean) => (
+        <li key={key} className="flex items-center gap-3 px-3 py-2.5">
+            <Avatar name={user?.name} surname={user?.surname} src={user?.img_base64} size={36}/>
+            <div className="min-w-0 flex-1">
+                <p className="truncate text-body-md font-semibold text-on-surface">{user ? `${user.name} ${user.surname}` : key}</p>
+                <p className="text-body-sm text-on-surface-variant">{subtitle}</p>
+            </div>
+            {seen ? <CheckCircle2 className="size-5 shrink-0 text-tertiary"/> : <span className="size-2 shrink-0 rounded-full bg-brand-coral"/>}
+        </li>
+    );
+
+    const detail = viewingNotification;
+    const detailAssignedIds = detail ? (detail.assignedTo === "all" ? users.map(u => u.id) : detail.assignedTo) : [];
+    const detailNotSeen = detail ? detailAssignedIds.filter(id => !detail.viewers.some(v => v.userId === id)) : [];
+    const detailTotal = detail ? detailAssignedIds.length : 0;
 
     return (
-        <div className="min-h-screen bg-gradient-to-b from-background to-muted/20">
-            {/* Header */}
-            <header className="border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60  top-0 z-10">
-                <div className="container mx-auto px-4 py-6">
-                    <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-3">
-                            <div className="h-10 w-10 rounded-lg bg-[#e67e22]/10 flex items-center justify-center">
-                                <Bell className="h-5 w-5 text-[#e67e22]" />
-                            </div>
-                            <div>
-                                <h1 className="text-2xl sm:text-3xl font-bold">Gestione Notifiche</h1>
-                                <p className="text-sm text-muted-foreground">Crea e gestisci le notifiche per gli utenti</p>
-                            </div>
-                        </div>
-                        <Button onClick={handleCreateClick} className="gap-2 bg-[#e67e22] hover:bg-[#e67e22]/90">
-                            <Plus className="h-4 w-4" />
-                            <span className="hidden sm:inline">Nuova Notifica</span>
-                        </Button>
+        <div className="flex min-w-0 flex-col gap-5">
+            <AdminHeader
+                title={t("title")}
+                description={t("subtitle")}
+                actions={<Button onClick={openCreate} className="w-full sm:w-auto"><Plus/>{t("new")}</Button>}
+            />
+
+            <section aria-label={t("kpiAria")} className="grid grid-cols-3 gap-3 sm:gap-4">
+                <AdminKpi label={t("kpi.total")} value={totalCount} Icon={Bell} loading={loading && !notifications.length}/>
+                <AdminKpi label={t("kpi.unread")} value={unreadCount} Icon={BellRing} tone="coral" loading={loading && !notifications.length}/>
+                <AdminKpi label={t("kpi.filtered")} value={visibleNotifications.length} Icon={ListFilter} tone="primary" loading={loading && !notifications.length}/>
+            </section>
+
+            <Surface className="flex flex-col gap-3 p-3 sm:p-4">
+                <div className="grid grid-cols-2 gap-3 lg:grid-cols-[minmax(0,2fr)_repeat(3,minmax(0,1fr))_auto]">
+                    <AdminSearch value={searchQuery} onChange={setSearchQuery} placeholder={t("search")} clearLabel={tc("clearSearch")}
+                                 className="col-span-2 lg:col-span-1"/>
+                    <Select value={filterType} onValueChange={setFilter(setFilterType)}>
+                        <SelectTrigger aria-label={t("filters.type")} className="w-full"><SelectValue/></SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="all">{t("filters.allTypes")}</SelectItem>
+                            {notificationTypes.map(type => <SelectItem key={type} value={type}>{t(`types.${type}`)}</SelectItem>)}
+                        </SelectContent>
+                    </Select>
+                    <Select value={filterStatus} onValueChange={setFilter(setFilterStatus)}>
+                        <SelectTrigger aria-label={t("filters.status")} className="w-full"><SelectValue/></SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="all">{t("filters.allStatus")}</SelectItem>
+                            <SelectItem value="unread">{t("filters.unread")}</SelectItem>
+                            <SelectItem value="read">{t("filters.read")}</SelectItem>
+                        </SelectContent>
+                    </Select>
+                    <Select value={filterUser} onValueChange={setFilter(setFilterUser)}>
+                        <SelectTrigger aria-label={t("filters.user")} className="w-full"><SelectValue/></SelectTrigger>
+                        <SelectContent className="max-h-72">
+                            <SelectItem value="all">{t("filters.allUsers")}</SelectItem>
+                            {users.map(u => <SelectItem key={u.id} value={u.id}>{u.name} {u.surname}</SelectItem>)}
+                        </SelectContent>
+                    </Select>
+                    <div className="flex gap-1">
+                        <Select value={sortField} onValueChange={v => setSortField(v as SortField)}>
+                            <SelectTrigger aria-label={t("sort.label")} className="w-full min-w-0 lg:w-44"><SelectValue/></SelectTrigger>
+                            <SelectContent>
+                                {(["date", "title", "type", "views", "status"] as const).map(f => (
+                                    <SelectItem key={f} value={f}>{t(`sort.${f}`)}</SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                        <IconAction
+                            label={sortDirection === "asc" ? t("sort.asc") : t("sort.desc")}
+                            Icon={sortDirection === "asc" ? ArrowUpNarrowWide : ArrowDownWideNarrow}
+                            onClick={() => setSortDirection(d => (d === "asc" ? "desc" : "asc"))}
+                            className="rounded-md border border-outline-variant"
+                        />
                     </div>
                 </div>
-            </header>
+                {activeFilters.length > 0 && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-outline-variant pt-3">
+                        <div className="flex flex-wrap gap-2">
+                            {activeFilters.map(f => (
+                                <button key={f.key} type="button" onClick={f.clear}
+                                        className="inline-flex min-h-8 items-center gap-1.5 rounded-full bg-primary/10 px-3 text-label-sm text-primary hover:bg-primary/20"
+                                        aria-label={t("filters.remove", {label: f.label})}>
+                                    {f.label}<X className="size-3.5"/>
+                                </button>
+                            ))}
+                        </div>
+                        <Button variant="ghost" size="sm" onClick={resetFilters}><RotateCcw/>{t("filters.reset")}</Button>
+                    </div>
+                )}
+            </Surface>
 
-            {/* Main Content */}
-            <main className="container mx-auto px-4 py-8">
-                {/* Stats Cards */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-8">
-                    <Card>
-                        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                            <CardTitle className="text-sm font-medium">Totale Notifiche</CardTitle>
-                            <Bell className="h-4 w-4 text-muted-foreground" />
-                        </CardHeader>
-                        <CardContent>
-                            <div className="text-2xl font-bold">{notifications.length}</div>
-                            <p className="text-xs text-muted-foreground">Notifiche nel sistema</p>
-                        </CardContent>
-                    </Card>
-
-                    <Card>
-                        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                            <CardTitle className="text-sm font-medium">Non Lette</CardTitle>
-                            <Calendar className="h-4 w-4 text-muted-foreground" />
-                        </CardHeader>
-                        <CardContent>
-                            <div className="text-2xl font-bold text-[#e67e22]">{unreadCount}</div>
-                            <p className="text-xs text-muted-foreground">Notifiche non lette</p>
-                        </CardContent>
-                    </Card>
-
-                    <Card className="sm:col-span-2 lg:col-span-1">
-                        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                            <CardTitle className="text-sm font-medium">Risultati Filtrati</CardTitle>
-                            <Search className="h-4 w-4 text-muted-foreground" />
-                        </CardHeader>
-                        <CardContent>
-                            <div className="text-2xl font-bold">{filteredNotifications.length}</div>
-                            <p className="text-xs text-muted-foreground">Notifiche trovate</p>
-                        </CardContent>
-                    </Card>
-                </div>
-                    {/* Filtri e Ricerca - COMPACTED */}
-                    <Card className="mb-6 border-[#e67e22]/20 shadow-lg">
-                        <CardHeader className="border-b bg-gradient-to-r from-[#e67e22]/5 to-transparent pb-3 pt-4">
-                            <div className="flex items-center justify-between">
-                                <div className="flex items-center gap-2">
-                                    <div className="h-7 w-7 rounded-lg bg-[#e67e22]/10 flex items-center justify-center">
-                                        <Filter className="h-3.5 w-3.5 text-[#e67e22]" />
-                                    </div>
-                                    <CardTitle className="text-base">Filtri di Ricerca</CardTitle>
-                                </div>
-                                {getActiveFiltersCount() > 0 && (
-                                    <Badge variant="secondary" className="bg-[#e67e22] text-white hover:bg-[#e67e22]/90 text-xs px-2 py-0.5">
-                                        {getActiveFiltersCount()}
-                                    </Badge>
-                                )}
-                            </div>
-                        </CardHeader>
-                        <CardContent className="pt-4 pb-4">
-                            <div className="space-y-3">
-                                {/* Ricerca compatta */}
-                                <div className="space-y-1.5">
-                                    <Label className="text-xs font-medium flex items-center gap-1.5">
-                                        <Search className="h-3.5 w-3.5 text-[#e67e22]" />
-                                        Ricerca
-                                    </Label>
-                                    <div className="relative">
-                                        <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
-                                        <Input
-                                            type="text"
-                                            placeholder="Cerca per titolo, messaggio o tipo..."
-                                            value={searchQuery}
-                                            onChange={(e) => setSearchQuery(e.target.value)}
-                                            className="pl-8 pr-8 h-9 text-sm border-[#e67e22]/20 focus-visible:ring-[#e67e22]"
-                                        />
-                                        {searchQuery && (
-                                            <Button
-                                                variant="ghost"
-                                                size="sm"
-                                                className="absolute right-0.5 top-1/2 -translate-y-1/2 h-7 w-7 p-0"
-                                                onClick={() => setSearchQuery("")}
-                                            >
-                                                <X className="h-3.5 w-3.5" />
-                                            </Button>
-                                        )}
-                                    </div>
-                                </div>
-
-                                {/* Filtri in Grid compatta */}
-                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                                    <div className="space-y-1.5">
-                                        <Label className="text-xs font-medium flex items-center gap-1.5">
-                                            <Bell className="h-3.5 w-3.5 text-[#e67e22]" />
-                                            Tipo
-                                        </Label>
-                                        <Select value={filterType} onValueChange={setFilterType}>
-                                            <SelectTrigger className="border-[#e67e22]/20 focus:ring-[#e67e22] h-9 text-sm">
-                                                <SelectValue placeholder="Tutti" />
-                                            </SelectTrigger>
-                                            <SelectContent>
-                                                <SelectItem value="all">Tutti i tipi</SelectItem>
-                                                {notificationTypes.map((type) => (
-                                                    <SelectItem key={type} value={type}>
-                                                        {typeLabels[type]}
-                                                    </SelectItem>
-                                                ))}
-                                            </SelectContent>
-                                        </Select>
-                                    </div>
-
-                                    <div className="space-y-1.5">
-                                        <Label className="text-xs font-medium flex items-center gap-1.5">
-                                            <CheckCircle2 className="h-3.5 w-3.5 text-[#e67e22]" />
-                                            Stato
-                                        </Label>
-                                        <Select value={filterStatus} onValueChange={setFilterStatus}>
-                                            <SelectTrigger className="border-[#e67e22]/20 focus:ring-[#e67e22] h-9 text-sm">
-                                                <SelectValue placeholder="Tutti" />
-                                            </SelectTrigger>
-                                            <SelectContent>
-                                                <SelectItem value="all">Tutti</SelectItem>
-                                                <SelectItem value="read">Lette</SelectItem>
-                                                <SelectItem value="unread">Non lette</SelectItem>
-                                            </SelectContent>
-                                        </Select>
-                                    </div>
-
-                                    <div className="space-y-1.5">
-                                        <Label className="text-xs font-medium flex items-center gap-1.5">
-                                            <UserCircle className="h-3.5 w-3.5 text-[#e67e22]" />
-                                            Utente
-                                        </Label>
-                                        <Select value={filterUser} onValueChange={setFilterUser}>
-                                            <SelectTrigger className="border-[#e67e22]/20 focus:ring-[#e67e22] h-9 text-sm">
-                                                <SelectValue placeholder="Tutti" />
-                                            </SelectTrigger>
-                                            <SelectContent className="max-h-[300px]">
-                                                <SelectItem value="all">
-                        <span className="flex items-center gap-2">
-                          <Users className="h-3.5 w-3.5" />
-                          Tutti
-                        </span>
-                                                </SelectItem>
-                                                {users.map((user) => (
-                                                    <SelectItem key={user.id} value={user.id}>
-                          <span className="flex items-center gap-2">
-                            <Avatar className="h-4 w-4">
-                              <AvatarImage src={user.img_base64} />
-                              <AvatarFallback className="text-[9px]">
-                                {getInitials(user.name, user.surname)}
-                              </AvatarFallback>
-                            </Avatar>
-                              {user.name} {user.surname}
-                          </span>
-                                                    </SelectItem>
-                                                ))}
-                                            </SelectContent>
-                                        </Select>
-                                    </div>
-
-                                    <div className="space-y-1.5">
-                                        <Label className="text-xs font-medium flex items-center gap-1.5">
-                                            <Eye className="h-3.5 w-3.5 text-[#e67e22]" />
-                                            Per pagina
-                                        </Label>
-                                        <Select value={itemsPerPage.toString()} onValueChange={handleItemsPerPageChange}>
-                                            <SelectTrigger className="border-[#e67e22]/20 focus:ring-[#e67e22] h-9 text-sm">
-                                                <SelectValue />
-                                            </SelectTrigger>
-                                            <SelectContent>
-                                                <SelectItem value="5">5</SelectItem>
-                                                <SelectItem value="10">10</SelectItem>
-                                                <SelectItem value="25">25</SelectItem>
-                                                <SelectItem value="50">50</SelectItem>
-                                            </SelectContent>
-                                        </Select>
-                                    </div>
-                                </div>
-
-                                {/* Azioni filtri compatte */}
-                                <div className="flex items-center justify-between pt-2 border-t">
-                                    <div className="text-xs text-muted-foreground">
-                                        {getActiveFiltersCount() > 0 ? (
-                                            <span className="flex items-center gap-1.5">
-                      <Filter className="h-3.5 w-3.5" />
-                                                {getActiveFiltersCount()} {getActiveFiltersCount() === 1 ? "filtro" : "filtri"}
-                    </span>
-                                        ) : (
-                                            <span className="flex items-center gap-1.5">
-                      <Filter className="h-3.5 w-3.5" />
-                      Nessun filtro
-                    </span>
-                                        )}
-                                    </div>
-                                    <Button
-                                        variant="outline"
-                                        size="sm"
-                                        onClick={resetFilters}
-                                        className="gap-1.5 h-8 border-[#e67e22]/20 text-[#e67e22] hover:bg-[#e67e22]/10 text-xs"
-                                        disabled={getActiveFiltersCount() === 0}
-                                    >
-                                        <X className="h-3.5 w-3.5" />
-                                        Reset
-                                    </Button>
-                                </div>
-                            </div>
-                        </CardContent>
-                    </Card>
-                    {/* Desktop Table View */}
-                    <Card className="hidden md:block">
-                        <CardContent className="p-0">
-                            <div className="overflow-x-auto">
-                                <Table>
-                                    <TableHeader>
-                                        <TableRow>
-                                            <TableHead className="w-[50px]">Icon</TableHead>
-                                            <TableHead className="w-[100px]">
-                                                <Button
-                                                    variant="ghost"
-                                                    size="sm"
-                                                    onClick={() => handleSort("type")}
-                                                    className="h-8 px-2 flex items-center"
-                                                >
-                                                    Tipo
-                                                    {getSortIcon("type")}
-                                                </Button>
-                                            </TableHead>
-                                            <TableHead>
-                                                <Button
-                                                    variant="ghost"
-                                                    size="sm"
-                                                    onClick={() => handleSort("title")}
-                                                    className="h-8 px-2 flex items-center"
-                                                >
-                                                    Titolo
-                                                    {getSortIcon("title")}
-                                                </Button>
-                                            </TableHead>
-                                            <TableHead>
-                                                <Button
-                                                    variant="ghost"
-                                                    size="sm"
-                                                    onClick={() => handleSort("date")}
-                                                    className="h-8 px-2 flex items-center"
-                                                >
-                                                    Data
-                                                    {getSortIcon("date")}
-                                                </Button>
-                                            </TableHead>
-                                            <TableHead className="w-[100px]">Assegnati</TableHead>
-                                            <TableHead className="w-[100px]">
-                                                <Button
-                                                    variant="ghost"
-                                                    size="sm"
-                                                    onClick={() => handleSort("views")}
-                                                    className="h-8 px-2 flex items-center"
-                                                >
-                                                    Visualizz.
-                                                    {getSortIcon("views")}
-                                                </Button>
-                                            </TableHead>
-                                            <TableHead className="w-[80px]">
-                                                <Button
-                                                    variant="ghost"
-                                                    size="sm"
-                                                    onClick={() => handleSort("status")}
-                                                    className="h-8 px-2 flex items-center"
-                                                >
-                                                    Stato
-                                                    {getSortIcon("status")}
-                                                </Button>
-                                            </TableHead>
-                                            <TableHead className="text-right">Azioni</TableHead>
-                                        </TableRow>
-                                    </TableHeader>
-                                    <TableBody>
-                                        {paginatedNotifications.length === 0 ? (
-                                            <TableRow>
-                                                <TableCell colSpan={8} className="text-center py-8 text-muted-foreground">
-                                                    {loading ? "Caricamento..." : "Nessuna notifica trovata"}
-                                                </TableCell>
-                                            </TableRow>
-                                        ) : (
-                                            paginatedNotifications.map((notification) => (
-                                                <TableRow key={notification.id}>
-                                                    <TableCell>
-                                                        <div className="text-2xl">{notification.icon || "🔔"}</div>
-                                                    </TableCell>
-                                                    <TableCell>
-                                                        <Badge className={typeColors[notification.type]}>
-                                                            {typeLabels[notification.type]}
-                                                        </Badge>
-                                                    </TableCell>
-                                                    <TableCell className="font-medium max-w-[200px] truncate">
-                                                        {notification.title}
-                                                    </TableCell>
-                                                    <TableCell className="text-sm">
-                                                        {formatDate(notification.timestamp)}
-                                                    </TableCell>
-                                                    <TableCell>
-                                                        <div className="flex items-center gap-1">
-                                                            <Users className="h-4 w-4 text-muted-foreground" />
-                                                            <span className="text-sm font-medium">
-                              {getAssignedUsersCount(notification)}
-                            </span>
-                                                        </div>
-                                                    </TableCell>
-                                                    <TableCell>
-                                                        <Button
-                                                            size="sm"
-                                                            variant="ghost"
-                                                            onClick={() => handleViewClick(notification)}
-                                                            className="h-8 gap-1 hover:bg-[#e67e22]/10"
-                                                        >
-                                                            <Eye className="h-4 w-4" />
-                                                            <span className="text-sm font-medium">
-                              {getViewedUsersCount(notification)}
-                            </span>
-                                                        </Button>
-                                                    </TableCell>
-                                                    <TableCell>
-                                                        <Button
-                                                            size="sm"
-                                                            variant="ghost"
-                                                            onClick={() => handleToggleRead(notification.id)}
-                                                            className="h-8 w-8 p-0"
-                                                        >
-                                                            {notification.meta?.admin_read || (notification.viewedBy && notification.viewedBy.length > 0) ? (
-                                                                <CheckCircle2 className="h-4 w-4 text-green-600" />
-                                                            ) : (
-                                                                <div className="h-2 w-2 rounded-full bg-[#e67e22]" />
-                                                            )}
-                                                        </Button>
-                                                    </TableCell>
-                                                    <TableCell className="text-right">
-                                                        <div className="flex justify-end gap-2">
-                                                            <Button
-                                                                size="sm"
-                                                                variant="ghost"
-                                                                onClick={() => handleEditClick(notification)}
-                                                            >
-                                                                <Edit className="h-4 w-4" />
-                                                            </Button>
-                                                            <Button
-                                                                size="sm"
-                                                                variant="ghost"
-                                                                className="text-destructive hover:text-destructive"
-                                                                onClick={() => handleDeleteNotification(notification.id, notification.title)}
-                                                            >
-                                                                <Trash2 className="h-4 w-4" />
-                                                            </Button>
-                                                        </div>
-                                                    </TableCell>
-                                                </TableRow>
-                                            ))
-                                        )}
-                                    </TableBody>
-                                </Table>
-                            </div>
-
-                            {/* Paginazione Desktop */}
-                            {totalPages > 1 && (
-                                <div className="flex items-center justify-between px-6 py-4 border-t">
-                                    <div className="text-sm text-muted-foreground">
-                                        Mostrando {startIndex + 1}-{Math.min(endIndex, sortedNotifications.length)} di {sortedNotifications.length} notifiche
-                                    </div>
-                                    <div className="flex items-center gap-2">
-                                        <Button
-                                            variant="outline"
-                                            size="sm"
-                                            onClick={() => handlePageChange(currentPage - 1)}
-                                            disabled={currentPage === 1}
-                                        >
-                                            <ChevronLeft className="h-4 w-4" />
-                                            Precedente
-                                        </Button>
-                                        <div className="flex items-center gap-1">
-                                            {Array.from({ length: Math.min(5, totalPages) }, (_, i) => {
-                                                let pageNum
-                                                if (totalPages <= 5) {
-                                                    pageNum = i + 1
-                                                } else if (currentPage <= 3) {
-                                                    pageNum = i + 1
-                                                } else if (currentPage >= totalPages - 2) {
-                                                    pageNum = totalPages - 4 + i
-                                                } else {
-                                                    pageNum = currentPage - 2 + i
-                                                }
-                                                return (
-                                                    <Button
-                                                        key={pageNum}
-                                                        variant={currentPage === pageNum ? "default" : "outline"}
-                                                        size="sm"
-                                                        onClick={() => handlePageChange(pageNum)}
-                                                        className={currentPage === pageNum ? "bg-[#e67e22] hover:bg-[#e67e22]/90" : ""}
-                                                    >
-                                                        {pageNum}
-                                                    </Button>
-                                                )
-                                            })}
+            {error ? (
+                <ErrorState title={t("error.title")} description={t("error.description")}
+                            action={<Button variant="outline" onClick={fetchNotifications}>{tc("retry")}</Button>}/>
+            ) : loading && !notifications.length ? (
+                <Surface className="overflow-hidden"><TableSkeleton/></Surface>
+            ) : visibleNotifications.length === 0 ? (
+                activeFilters.length ? (
+                    <EmptyState Icon={Search} title={t("noResults.title")} description={t("noResults.description")}
+                                action={<Button variant="outline" onClick={resetFilters}><RotateCcw/>{t("filters.reset")}</Button>}/>
+                ) : (
+                    <EmptyState Icon={BellPlus} title={t("empty.title")} description={t("empty.description")}
+                                action={<Button onClick={openCreate}><Plus/>{t("new")}</Button>}/>
+                )
+            ) : (
+                <Surface className={cn("overflow-hidden transition-opacity", loading && "opacity-60")}>
+                    <div className="hidden overflow-x-auto md:block">
+                        <table className="w-full border-collapse text-left">
+                            <thead>
+                            <tr className="border-b border-outline-variant bg-surface-container-low">
+                                <th className={thClass}>{t("table.notification")}</th>
+                                <th className={thClass}>{t("table.type")}</th>
+                                <th className={thClass}>{t("table.date")}</th>
+                                <th className={thClass}>{t("table.recipients")}</th>
+                                <th className={thClass}>{t("table.views")}</th>
+                                <th className={`${thClass} text-right`}>{t("table.actions")}</th>
+                            </tr>
+                            </thead>
+                            <tbody className="divide-y divide-outline-variant text-body-sm text-on-surface">
+                            {visibleNotifications.map(n => (
+                                <tr key={n.id} className="transition-colors hover:bg-surface-container-low">
+                                    <td className={`${tdClass} max-w-[300px]`}>
+                                        <div className="flex min-w-0 items-center gap-3">
+                                            <TypeIcon type={n.type} icon={n.icon}/>
+                                            <div className="min-w-0">
+                                                <p className="flex items-center gap-2 font-semibold">
+                                                    <span className="truncate">{n.title}</span>{unreadDot(n)}
+                                                </p>
+                                                <p className="truncate text-on-surface-variant">{n.message}</p>
+                                            </div>
                                         </div>
-                                        <Button
-                                            variant="outline"
-                                            size="sm"
-                                            onClick={() => handlePageChange(currentPage + 1)}
-                                            disabled={currentPage === totalPages}
-                                        >
-                                            Successiva
-                                            <ChevronRight className="h-4 w-4" />
-                                        </Button>
+                                    </td>
+                                    <td className={tdClass}><Chip className="whitespace-nowrap">{typeLabel(n.type)}</Chip></td>
+                                    <td className={`${tdClass} whitespace-nowrap`}>
+                                        <p>{formatDay(n.timestamp)}</p>
+                                        <p className="font-mono text-mono-sm text-on-surface-variant">{formatTime(n.timestamp)}</p>
+                                    </td>
+                                    <td className={tdClass}>{recipientsLabel(n)}</td>
+                                    <td className={`${tdClass} w-32`}>{viewsButton(n)}</td>
+                                    <td className={tdClass}><div className="flex justify-end">{rowActions(n)}</div></td>
+                                </tr>
+                            ))}
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <ul className="divide-y divide-outline-variant md:hidden">
+                        {visibleNotifications.map(n => (
+                            <li key={n.id} className="flex flex-col gap-3 p-4">
+                                <div className="flex items-start gap-3">
+                                    <TypeIcon type={n.type} icon={n.icon}/>
+                                    <div className="min-w-0 flex-1">
+                                        <p className="flex items-center gap-2 font-display text-title-md text-on-surface">
+                                            <span className="line-clamp-1">{n.title}</span>{unreadDot(n)}
+                                        </p>
+                                        <p className="line-clamp-2 text-body-sm text-on-surface-variant">{n.message}</p>
+                                        <div className="mt-2 flex flex-wrap items-center gap-2">
+                                            <Chip>{typeLabel(n.type)}</Chip>
+                                            {recipientsLabel(n)}
+                                            <span className="text-body-sm text-on-surface-variant">{formatDate(n.timestamp)}</span>
+                                        </div>
                                     </div>
                                 </div>
-                            )}
-                        </CardContent>
-                    </Card>
+                                <div className="flex items-center justify-between gap-2">
+                                    <div className="w-36">{viewsButton(n)}</div>
+                                    <div className="flex">{rowActions(n)}</div>
+                                </div>
+                            </li>
+                        ))}
+                    </ul>
+                    {pagination}
+                </Surface>
+            )}
 
-                    {/* Mobile Card View */}
-                    <div className="md:hidden space-y-4">
-                        {/* Ordinamento Mobile */}
-                        <Card>
-                            <CardContent className="p-4">
-                                <div className="space-y-2">
-                                    <Label className="text-xs text-muted-foreground">Ordina per</Label>
-                                    <Select
-                                        value={`${sortField}-${sortDirection}`}
-                                        onValueChange={(value) => {
-                                            const [field, direction] = value.split("-") as [SortField, SortDirection]
-                                            setSortField(field)
-                                            setSortDirection(direction)
-                                        }}
-                                    >
-                                        <SelectTrigger>
-                                            <SelectValue />
-                                        </SelectTrigger>
+            {/* Composer */}
+            <Dialog open={dialogMode !== null} onOpenChange={open => !open && closeComposer()}>
+                <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-4xl sm:p-8">
+                    <DialogHeader className="border-b border-outline-variant pb-4">
+                        <DialogTitle className="font-display text-headline-md text-on-surface">
+                            {dialogMode === "edit" ? t("form.editTitle") : t("form.createTitle")}
+                        </DialogTitle>
+                        <DialogDescription>{dialogMode === "edit" ? t("form.editDescription") : t("form.createDescription")}</DialogDescription>
+                    </DialogHeader>
+
+                    <form id="ntf-form" className="grid grid-cols-12 gap-6" onSubmit={e => {
+                        e.preventDefault();
+                        handleSave();
+                    }}>
+                        <div className="col-span-12 flex flex-col gap-4 md:col-span-7">
+                            <div className="grid grid-cols-1 gap-4 sm:grid-cols-[minmax(0,1fr)_140px]">
+                                <Field label={t("form.type")} htmlFor="c-type">
+                                    <Select value={notificationForm.type}
+                                            onValueChange={v => setNotificationForm({...notificationForm, type: v as NotificationType})}>
+                                        <SelectTrigger id="c-type" className="w-full"><SelectValue/></SelectTrigger>
                                         <SelectContent>
-                                            <SelectItem value="date-desc">Data (più recente)</SelectItem>
-                                            <SelectItem value="date-asc">Data (meno recente)</SelectItem>
-                                            <SelectItem value="title-asc">Titolo (A-Z)</SelectItem>
-                                            <SelectItem value="title-desc">Titolo (Z-A)</SelectItem>
-                                            <SelectItem value="type-asc">Tipo (A-Z)</SelectItem>
-                                            <SelectItem value="type-desc">Tipo (Z-A)</SelectItem>
-                                            <SelectItem value="views-desc">Visualizzazioni (più)</SelectItem>
-                                            <SelectItem value="views-asc">Visualizzazioni (meno)</SelectItem>
+                                            {notificationTypes.map(type => <SelectItem key={type} value={type}>{t(`types.${type}`)}</SelectItem>)}
                                         </SelectContent>
                                     </Select>
-                                </div>
-                            </CardContent>
-                        </Card>
+                                </Field>
+                                <Field label={t("form.icon")} htmlFor="c-icon">
+                                    <Input id="c-icon" value={notificationForm.icon} maxLength={8} placeholder="🏃" className="text-center text-xl"
+                                           onChange={e => setNotificationForm({...notificationForm, icon: e.target.value})}/>
+                                </Field>
+                            </div>
+                            <Field label={t("form.title")} htmlFor="c-title">
+                                <Input id="c-title" value={notificationForm.title} placeholder={t("form.titlePlaceholder")}
+                                       onChange={e => setNotificationForm({...notificationForm, title: e.target.value})}/>
+                            </Field>
+                            <Field label={t("form.message")} htmlFor="c-msg">
+                                <Textarea id="c-msg" rows={3} value={notificationForm.message} placeholder={t("form.messagePlaceholder")}
+                                          onChange={e => setNotificationForm({...notificationForm, message: e.target.value})}/>
+                            </Field>
+                            <Field label={t("form.link")} htmlFor="c-link" hint={t("form.linkHint")}>
+                                <Input id="c-link" value={notificationForm.actionUrl} placeholder="/event" className="font-mono text-mono-sm"
+                                       onChange={e => setNotificationForm({...notificationForm, actionUrl: e.target.value})}/>
+                            </Field>
 
-                        {paginatedNotifications.length === 0 ? (
-                            <Card>
-                                <CardContent className="py-8 text-center text-muted-foreground">
-                                    {loading ? "Caricamento..." : "Nessuna notifica trovata"}
-                                </CardContent>
-                            </Card>
-                        ) : (
-                            paginatedNotifications.map((notification) => (
-                                <Card key={notification.id} className="overflow-hidden">
-                                    <CardContent className="p-4">
-                                        <div className="flex items-start gap-3 mb-3">
-                                            <div className="text-2xl flex-shrink-0">{notification.icon || "🔔"}</div>
-                                            <div className="flex-1 min-w-0">
-                                                <div className="flex items-start justify-between gap-2 mb-2">
-                                                    <h3 className="font-semibold line-clamp-2">{notification.title}</h3>
-                                                    <Button
-                                                        size="sm"
-                                                        variant="ghost"
-                                                        onClick={() => handleToggleRead(notification.id)}
-                                                        className="h-6 w-6 p-0 flex-shrink-0"
-                                                    >
-                                                        {notification.meta?.admin_read || (notification.viewedBy && notification.viewedBy.length > 0) ? (
-                                                            <CheckCircle2 className="h-4 w-4 text-green-600" />
-                                                        ) : (
-                                                            <div className="h-2 w-2 rounded-full bg-[#e67e22]" />
-                                                        )}
-                                                    </Button>
-                                                </div>
-                                                <Badge className={`${typeColors[notification.type]} mb-2`}>
-                                                    {typeLabels[notification.type]}
-                                                </Badge>
-                                            </div>
-                                        </div>
-
-                                        <div className="text-xs text-muted-foreground mb-3 space-y-1">
-                                            <div>{formatDate(notification.timestamp)}</div>
-                                            <div className="flex items-center gap-4">
-                      <span className="flex items-center gap-1">
-                        <Users className="h-3 w-3" />
-                          {getAssignedUsersCount(notification)} assegnati
-                      </span>
-                                                <span className="flex items-center gap-1">
-                        <Eye className="h-3 w-3" />
-                                                    {getViewedUsersCount(notification)} visualizzazioni
-                      </span>
-                                            </div>
-                                        </div>
-
-                                        <div className="flex gap-2">
-                                            <Button
-                                                size="sm"
-                                                variant="outline"
-                                                className="flex-1"
-                                                onClick={() => handleViewClick(notification)}
-                                            >
-                                                <Eye className="h-4 w-4 mr-2" />
-                                                Visualizzazioni
-                                            </Button>
-                                            <Button
-                                                size="sm"
-                                                variant="outline"
-                                                onClick={() => handleEditClick(notification)}
-                                            >
-                                                <Edit className="h-4 w-4" />
-                                            </Button>
-                                            <Button
-                                                size="sm"
-                                                variant="outline"
-                                                className="text-destructive hover:text-destructive"
-                                                onClick={() => handleDeleteNotification(notification.id, notification.title)}
-                                            >
-                                                <Trash2 className="h-4 w-4" />
-                                            </Button>
-                                        </div>
-                                    </CardContent>
-                                </Card>
-                            ))
-                        )}
-
-                        {/* Paginazione Mobile */}
-                        {totalPages > 1 && (
-                            <Card>
-                                <CardContent className="p-4">
-                                    <div className="space-y-4">
-                                        <div className="text-sm text-center text-muted-foreground">
-                                            Pagina {currentPage} di {totalPages}
-                                        </div>
-                                        <div className="flex items-center justify-center gap-2">
-                                            <Button
-                                                variant="outline"
-                                                size="sm"
-                                                onClick={() => handlePageChange(currentPage - 1)}
-                                                disabled={currentPage === 1}
-                                            >
-                                                <ChevronLeft className="h-4 w-4" />
-                                            </Button>
-                                            <div className="flex items-center gap-1">
-                                                {Array.from({ length: Math.min(3, totalPages) }, (_, i) => {
-                                                    let pageNum
-                                                    if (totalPages <= 3) {
-                                                        pageNum = i + 1
-                                                    } else if (currentPage === 1) {
-                                                        pageNum = i + 1
-                                                    } else if (currentPage === totalPages) {
-                                                        pageNum = totalPages - 2 + i
-                                                    } else {
-                                                        pageNum = currentPage - 1 + i
-                                                    }
-                                                    return (
-                                                        <Button
-                                                            key={pageNum}
-                                                            variant={currentPage === pageNum ? "default" : "outline"}
-                                                            size="sm"
-                                                            onClick={() => handlePageChange(pageNum)}
-                                                            className={currentPage === pageNum ? "bg-[#e67e22] hover:bg-[#e67e22]/90" : ""}
-                                                        >
-                                                            {pageNum}
-                                                        </Button>
-                                                    )
-                                                })}
-                                            </div>
-                                            <Button
-                                                variant="outline"
-                                                size="sm"
-                                                onClick={() => handlePageChange(currentPage + 1)}
-                                                disabled={currentPage === totalPages}
-                                            >
-                                                <ChevronRight className="h-4 w-4" />
-                                            </Button>
-                                        </div>
-                                    </div>
-                                </CardContent>
-                            </Card>
-                        )}
-                    </div>
-            </main>
-
-            {/* Create/Edit Notification Dialog */}
-            <Dialog open={dialogMode !== null} onOpenChange={(open) => !open && handleCloseDialog()}>
-                <DialogContent className="sm:max-w-[700px] max-h-[90vh] overflow-y-auto">
-                    <DialogHeader>
-                        <DialogTitle>
-                            {dialogMode === "create" ? "Crea Nuova Notifica" : "Modifica Notifica"}
-                        </DialogTitle>
-                        <DialogDescription>
-                            {dialogMode === "create"
-                                ? "Compila i campi per creare una nuova notifica e assegnarla agli utenti."
-                                : "Modifica i dati della notifica e gli utenti assegnati."}
-                        </DialogDescription>
-                    </DialogHeader>
-                    <div className="grid gap-4 py-4">
-                        <div className="grid gap-2">
-                            <Label htmlFor="type">Tipo *</Label>
-                            <Select
-                                value={notificationForm.type}
-                                onValueChange={(value) => setNotificationForm({ ...notificationForm, type: value as Notification["type"] })}
-                            >
-                                <SelectTrigger id="type">
-                                    <SelectValue placeholder="Seleziona tipo" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    {notificationTypes.map((type) => (
-                                        <SelectItem key={type} value={type}>
-                                            {typeLabels[type]}
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
-                        </div>
-
-                        <div className="grid gap-2">
-                            <Label htmlFor="title">Titolo *</Label>
-                            <Input
-                                id="title"
-                                value={notificationForm.title}
-                                onChange={(e) => setNotificationForm({ ...notificationForm, title: e.target.value })}
-                                placeholder="Es: Nuovo Badge Sbloccato! 🏆"
-                            />
-                        </div>
-
-                        <div className="grid gap-2">
-                            <Label htmlFor="message">Messaggio *</Label>
-                            <Textarea
-                                id="message"
-                                value={notificationForm.message}
-                                onChange={(e) => setNotificationForm({ ...notificationForm, message: e.target.value })}
-                                placeholder="Complimenti! Hai sbloccato..."
-                                rows={4}
-                            />
-                        </div>
-
-                        <div className="grid gap-2">
-                            <Label htmlFor="icon">Icona (emoji)</Label>
-                            <Input
-                                id="icon"
-                                value={notificationForm.icon}
-                                onChange={(e) => setNotificationForm({ ...notificationForm, icon: e.target.value })}
-                                placeholder="🏆"
-                                maxLength={2}
-                            />
-                            <p className="text-xs text-muted-foreground">Inserisci un emoji (opzionale)</p>
-                        </div>
-
-                        <div className="grid gap-2">
-                            <Label htmlFor="actionUrl">URL Azione (opzionale)</Label>
-                            <Input
-                                id="actionUrl"
-                                value={notificationForm.actionUrl}
-                                onChange={(e) => setNotificationForm({ ...notificationForm, actionUrl: e.target.value })}
-                                placeholder="/gamification?tab=dashboard"
-                            />
-                            <p className="text-xs text-muted-foreground">URL a cui reindirizzare quando si clicca la notifica</p>
-                        </div>
-
-                        {/* Assegnazione Utenti */}
-                        <div className="grid gap-3 pt-2 border-t">
-                            <Label>Assegna Notifica *</Label>
-
-                            <div className="flex items-center gap-2">
-                                <Checkbox
-                                    id="assignToAll"
-                                    checked={notificationForm.assignToAll}
-                                    onCheckedChange={(checked) =>
-                                        setNotificationForm({
-                                            ...notificationForm,
-                                            assignToAll: checked as boolean,
-                                            selectedUsers: checked ? [] : notificationForm.selectedUsers
-                                        })
-                                    }
+                            <fieldset className="flex flex-col gap-3 border-t border-outline-variant pt-4">
+                                <legend className="sr-only">{t("form.recipients")}</legend>
+                                <span className="text-label-sm text-on-surface">{t("form.recipients")}</span>
+                                <Segmented
+                                    label={t("form.recipients")}
+                                    value={notificationForm.assignToAll ? "all" : "selected"}
+                                    onChange={v => setNotificationForm(f => ({...f, assignToAll: v === "all", selectedUsers: v === "all" ? [] : f.selectedUsers}))}
+                                    options={[
+                                        {value: "all", label: t("form.allRunners", {count: users.length})},
+                                        {value: "selected", label: t("form.selectedRunners")},
+                                    ]}
                                 />
-                                <Label htmlFor="assignToAll" className="cursor-pointer font-medium">
-                                    Assegna a tutti gli utenti ({users.length})
-                                </Label>
-                            </div>
-
-                            {!notificationForm.assignToAll && (
-                                <div className="space-y-2">
-                                    <Label className="text-sm text-muted-foreground">
-                                        Seleziona utenti specifici ({notificationForm.selectedUsers.length} selezionati)
-                                    </Label>
-                                    <div className="border rounded-lg p-3 max-h-[250px] overflow-y-auto space-y-2">
-                                        {users.map((user) => (
-                                            <div key={user.id} className="flex items-center gap-3 p-2 hover:bg-muted rounded-md">
-                                                <Checkbox
-                                                    id={`user-${user.id}`}
-                                                    checked={notificationForm.selectedUsers.includes(user.id)}
-                                                    onCheckedChange={() => {
-                                                        const isSelected = notificationForm.selectedUsers.includes(user.id)
-                                                        if (isSelected) {
-                                                            setNotificationForm({
-                                                                ...notificationForm,
-                                                                selectedUsers: notificationForm.selectedUsers.filter(id => id !== user.id)
-                                                            })
-                                                        } else {
-                                                            setNotificationForm({
-                                                                ...notificationForm,
-                                                                selectedUsers: [...notificationForm.selectedUsers, user.id]
-                                                            })
-                                                        }
-                                                    }}
-                                                />
-                                                <Avatar className="h-8 w-8">
-                                                    <AvatarImage src={user.img_base64} />
-                                                    <AvatarFallback className="text-xs">
-                                                        {getInitials(user.name, user.surname)}
-                                                    </AvatarFallback>
-                                                </Avatar>
-                                                <Label htmlFor={`user-${user.id}`} className="cursor-pointer flex-1">
-                                                    {user.name} {user.surname}
-                                                </Label>
-                                            </div>
-                                        ))}
-                                    </div>
-                                </div>
-                            )}
-                        </div>
-
-                        <div className="flex items-center gap-2 pt-2 border-t">
-                            <Checkbox
-                                id="read"
-                                checked={notificationForm.read}
-                                onCheckedChange={(checked) => setNotificationForm({ ...notificationForm, read: checked as boolean })}
-                            />
-                            <Label htmlFor="read" className="cursor-pointer">
-                                Segna come già letta
-                            </Label>
-                        </div>
-                    </div>
-                    <DialogFooter>
-                        <Button variant="outline" onClick={handleCloseDialog}>
-                            Annulla
-                        </Button>
-                        <Button onClick={handleSave} className="bg-[#e67e22] hover:bg-[#e67e22]/90">
-                            {dialogMode === "create" ? "Crea Notifica" : "Salva Modifiche"}
-                        </Button>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
-
-            {/* View Notification Views Dialog */}
-            <Dialog open={!!viewingNotification} onOpenChange={(open) => !open && setViewingNotification(null)}>
-                <DialogContent className="sm:max-w-[600px] max-h-[90vh] overflow-y-auto">
-                    <DialogHeader>
-                        <DialogTitle>Visualizzazioni Notifica</DialogTitle>
-                        <DialogDescription>
-                            Utenti che hanno visualizzato questa notifica
-                        </DialogDescription>
-                    </DialogHeader>
-
-                    {viewingNotification && (
-                        <div className="space-y-4">
-                            {/* Notifica Info */}
-                            <Card>
-                                <CardContent className="p-4">
-                                    <div className="flex items-start gap-3">
-                                        <div className="text-2xl">{viewingNotification.icon || "🔔"}</div>
-                                        <div className="flex-1 min-w-0">
-                                            <h4 className="font-semibold mb-1">{viewingNotification.title}</h4>
-                                            <Badge className={typeColors[viewingNotification.type]}>
-                                                {typeLabels[viewingNotification.type]}
-                                            </Badge>
+                                {!notificationForm.assignToAll && (
+                                    <div className="flex flex-col gap-2 rounded-lg border border-outline-variant bg-surface-container-low p-3">
+                                        <div className="flex items-center justify-between gap-2">
+                                            <AdminSearch value={recipientQuery} onChange={setRecipientQuery} placeholder={t("form.searchUser")}
+                                                         clearLabel={tc("clearSearch")}/>
+                                            <Chip tone="primary" className="shrink-0">{t("form.selectedCount", {count: notificationForm.selectedUsers.length})}</Chip>
                                         </div>
-                                    </div>
-                                </CardContent>
-                            </Card>
-
-                            {/* Stats */}
-                            <div className="grid grid-cols-2 gap-4">
-                                <Card>
-                                    <CardContent className="p-4 text-center">
-                                        <div className="text-2xl font-bold text-[#e67e22]">
-                                            {getAssignedUsersCount(viewingNotification)}
-                                        </div>
-                                        <p className="text-xs text-muted-foreground">Utenti Assegnati</p>
-                                    </CardContent>
-                                </Card>
-                                <Card>
-                                    <CardContent className="p-4 text-center">
-                                        <div className="text-2xl font-bold text-green-600">
-                                            {getViewedUsersCount(viewingNotification)}
-                                        </div>
-                                        <p className="text-xs text-muted-foreground">Visualizzazioni</p>
-                                    </CardContent>
-                                </Card>
-                            </div>
-
-                            {/* Lista visualizzazioni */}
-                            <div className="space-y-2">
-                                <Label>Utenti che hanno visualizzato ({viewingNotification.viewedBy.length})</Label>
-                                {viewingNotification.viewedBy.length === 0 ? (
-                                    <Card>
-                                        <CardContent className="p-8 text-center text-muted-foreground">
-                                            Nessun utente ha ancora visualizzato questa notifica
-                                        </CardContent>
-                                    </Card>
-                                ) : (
-                                    <div className="border rounded-lg divide-y">
-                                        {viewingNotification.viewedBy.map((view) => {
-                                            const user = getUserById(view.userId)
-                                            if (!user) return null
-                                            return (
-                                                <div key={view.userId} className="p-3 flex items-center gap-3">
-                                                    <Avatar className="h-10 w-10">
-                                                        <AvatarImage src={user.img_base64} />
-                                                        <AvatarFallback>
-                                                            {getInitials(user.name, user.surname)}
-                                                        </AvatarFallback>
-                                                    </Avatar>
-                                                    <div className="flex-1 min-w-0">
-                                                        <p className="font-medium">
-                                                            {user.name} {user.surname}
-                                                        </p>
-                                                        <p className="text-xs text-muted-foreground">
-                                                            Visualizzato: {formatDate(view.viewed_at)}
-                                                        </p>
-                                                    </div>
-                                                    <CheckCircle2 className="h-5 w-5 text-green-600 flex-shrink-0" />
-                                                </div>
-                                            )
-                                        })}
+                                        <ul className="max-h-56 overflow-y-auto">
+                                            {recipientList.map(user => {
+                                                const checked = notificationForm.selectedUsers.includes(user.id);
+                                                return (
+                                                    <li key={user.id}>
+                                                        <label htmlFor={`rec-${user.id}`}
+                                                               className={cn("flex min-h-11 cursor-pointer items-center gap-3 rounded-md px-2 py-1.5 hover:bg-surface-container", checked && "bg-primary/5")}>
+                                                            <Checkbox id={`rec-${user.id}`} checked={checked} onCheckedChange={() => toggleRecipient(user.id)}
+                                                                      className="border-outline-variant"/>
+                                                            <Avatar name={user.name} surname={user.surname} src={user.img_base64} size={28}/>
+                                                            <span className="min-w-0 flex-1 truncate text-body-md text-on-surface">{user.name} {user.surname}</span>
+                                                        </label>
+                                                    </li>
+                                                );
+                                            })}
+                                            {recipientList.length === 0 && <li className="px-2 py-4 text-center text-body-sm text-on-surface-variant">{t("form.noUsers")}</li>}
+                                        </ul>
                                     </div>
                                 )}
-                            </div>
+                            </fieldset>
 
-                            {/* Lista utenti non ancora visualizzato */}
-                            {viewingNotification.assignedTo === "all" && viewingNotification.viewedBy.length < users.length && (
-                                <div className="space-y-2">
-                                    <Label>Utenti che non hanno ancora visualizzato ({users.length - viewingNotification.viewedBy.length})</Label>
-                                    <div className="border rounded-lg divide-y max-h-[200px] overflow-y-auto">
-                                        {users
-                                            .filter(user => !viewingNotification.viewedBy.some(v => v.userId === user.id))
-                                            .map((user) => (
-                                                <div key={user.id} className="p-3 flex items-center gap-3">
-                                                    <Avatar className="h-10 w-10">
-                                                        <AvatarImage src={user.img_base64} />
-                                                        <AvatarFallback>
-                                                            {getInitials(user.name, user.surname)}
-                                                        </AvatarFallback>
-                                                    </Avatar>
-                                                    <div className="flex-1 min-w-0">
-                                                        <p className="font-medium">
-                                                            {user.name} {user.surname}
-                                                        </p>
-                                                        <p className="text-xs text-muted-foreground">
-                                                            Non ancora visualizzato
-                                                        </p>
-                                                    </div>
-                                                    <div className="h-2 w-2 rounded-full bg-[#e67e22] flex-shrink-0" />
-                                                </div>
-                                            ))}
+                            <label htmlFor="c-read" className="flex min-h-11 cursor-pointer items-center gap-3 border-t border-outline-variant pt-4 text-body-md text-on-surface">
+                                <Checkbox id="c-read" checked={notificationForm.read} className="border-outline-variant"
+                                          onCheckedChange={c => setNotificationForm({...notificationForm, read: c === true})}/>
+                                {t("form.markRead")}
+                            </label>
+                        </div>
+
+                        <div className="col-span-12 flex flex-col gap-2 md:col-span-5">
+                            <span className="text-label-sm text-on-surface-variant">{t("form.preview")}</span>
+                            <div className="mx-auto w-full max-w-[300px] rounded-[2rem] border-[6px] border-surface-container-highest bg-gradient-to-b from-brand-violet/25 via-surface-container to-primary/20 p-3 pb-16 pt-10 shadow-lg">
+                                <div className="rounded-xl border border-outline-variant bg-surface-container-lowest/95 p-3 shadow-sm backdrop-blur">
+                                    <div className="mb-2 flex items-center justify-between text-label-sm text-on-surface-variant">
+                                        <span className="font-semibold">Verona Running</span>
+                                        <span>{t("form.now")}</span>
+                                    </div>
+                                    <div className="flex items-start gap-3">
+                                        <span className={cn("grid size-10 shrink-0 place-items-center rounded-full", previewVisual.tone)}>
+                                            {notificationForm.icon.trim()
+                                                ? <span className="text-xl">{notificationForm.icon.trim()}</span>
+                                                : <previewVisual.Icon className="size-5"/>}
+                                        </span>
+                                        <div className="min-w-0 flex-1">
+                                            <p className="break-words text-body-md font-semibold text-on-surface">{notificationForm.title.trim() || t("form.previewTitle")}</p>
+                                            <p className="break-words text-body-sm text-on-surface-variant">{notificationForm.message.trim() || t("form.previewMessage")}</p>
+                                            {notificationForm.actionUrl.trim() && (
+                                                <p className="mt-1 truncate font-mono text-mono-sm text-primary">{notificationForm.actionUrl.trim()}</p>
+                                            )}
+                                        </div>
                                     </div>
                                 </div>
-                            )}
-
-                            {/* Lista utenti assegnati specifici */}
-                            {viewingNotification.assignedTo !== "all" && (
-                                <div className="space-y-2">
-                                    <Label>Utenti assegnati non ancora visualizzato</Label>
-                                    {viewingNotification.assignedTo.filter(userId =>
-                                        !viewingNotification.viewedBy.some(v => v.userId === userId)
-                                    ).length === 0 ? (
-                                        <Card>
-                                            <CardContent className="p-4 text-center text-sm text-muted-foreground">
-                                                Tutti gli utenti assegnati hanno visualizzato la notifica! 🎉
-                                            </CardContent>
-                                        </Card>
-                                    ) : (
-                                        <div className="border rounded-lg divide-y">
-                                            {viewingNotification.assignedTo
-                                                .filter(userId => !viewingNotification.viewedBy.some(v => v.userId === userId))
-                                                .map((userId) => {
-                                                    const user = getUserById(userId)
-                                                    if (!user) return null
-                                                    return (
-                                                        <div key={userId} className="p-3 flex items-center gap-3">
-                                                            <Avatar className="h-10 w-10">
-                                                                <AvatarImage src={user.img_base64} />
-                                                                <AvatarFallback>
-                                                                    {getInitials(user.name, user.surname)}
-                                                                </AvatarFallback>
-                                                            </Avatar>
-                                                            <div className="flex-1 min-w-0">
-                                                                <p className="font-medium">
-                                                                    {user.name} {user.surname}
-                                                                </p>
-                                                                <p className="text-xs text-muted-foreground">
-                                                                    Non ancora visualizzato
-                                                                </p>
-                                                            </div>
-                                                            <div className="h-2 w-2 rounded-full bg-[#e67e22] flex-shrink-0" />
-                                                        </div>
-                                                    )
-                                                })}
-                                        </div>
-                                    )}
-                                </div>
-                            )}
+                            </div>
                         </div>
-                    )}
+                    </form>
 
-                    <DialogFooter>
-                        <Button onClick={() => setViewingNotification(null)}>
-                            Chiudi
+                    <DialogFooter className="border-t border-outline-variant pt-4">
+                        <Button variant="outline" onClick={closeComposer} disabled={saving}>{tc("cancel")}</Button>
+                        <Button type="submit" form="ntf-form" disabled={saving}>
+                            {saving ? tc("saving") : dialogMode === "edit" ? tc("saveChanges") : t("form.send")}
                         </Button>
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
-        </div>
-    )
-}
 
+            {/* Views detail */}
+            <Dialog open={!!detail} onOpenChange={open => !open && setViewingNotification(null)}>
+                <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
+                    <DialogHeader className="pr-8">
+                        <DialogTitle className="font-display text-headline-md text-on-surface">{t("detail.title")}</DialogTitle>
+                        <DialogDescription>{t("detail.description")}</DialogDescription>
+                    </DialogHeader>
+                    {detail && (
+                        <div className="flex flex-col gap-4">
+                            <div className="flex items-start gap-3 rounded-lg border border-outline-variant bg-surface-container-low p-4">
+                                <TypeIcon type={detail.type} icon={detail.icon} size="lg"/>
+                                <div className="min-w-0 flex-1">
+                                    <p className="break-words font-semibold text-on-surface">{detail.title}</p>
+                                    <p className="break-words text-body-sm text-on-surface-variant">{detail.message}</p>
+                                    <div className="mt-2 flex flex-wrap gap-2">
+                                        <Chip>{typeLabel(detail.type)}</Chip>
+                                        <span className="text-body-sm text-on-surface-variant">{formatDate(detail.timestamp)}</span>
+                                    </div>
+                                </div>
+                            </div>
+                            <div className="grid grid-cols-3 gap-3">
+                                <AdminKpi label={t("detail.assigned")} value={detailTotal} Icon={Users}/>
+                                <AdminKpi label={t("detail.views")} value={detail.viewers.length} Icon={Eye} tone="tertiary"/>
+                                <AdminKpi label={t("detail.rate")} value={`${detailTotal ? Math.round((detail.viewers.length / detailTotal) * 100) : 0}%`}
+                                          Icon={CheckCircle2} tone="primary"/>
+                            </div>
+
+                            <section className="flex flex-col gap-2">
+                                <h3 className="text-label-lg text-on-surface">{t("detail.seenBy", {count: detail.viewers.length})}</h3>
+                                {detail.viewers.length === 0 ? (
+                                    <p className="rounded-lg border border-dashed border-outline-variant p-6 text-center text-body-sm text-on-surface-variant">{t("detail.noViews")}</p>
+                                ) : (
+                                    <ul className="max-h-60 divide-y divide-outline-variant overflow-y-auto rounded-lg border border-outline-variant">
+                                        {detail.viewers.map(v => viewerRow(v.userId, v.user ?? getUserById(v.userId),
+                                            t("detail.seenAt", {date: formatDate(v.viewedAt)}), true))}
+                                    </ul>
+                                )}
+                            </section>
+
+                            <section className="flex flex-col gap-2">
+                                <h3 className="text-label-lg text-on-surface">{t("detail.notSeen", {count: detailNotSeen.length})}</h3>
+                                {detailNotSeen.length === 0 ? (
+                                    <p className="rounded-lg border border-dashed border-outline-variant p-6 text-center text-body-sm text-on-surface-variant">{t("detail.allSeen")}</p>
+                                ) : (
+                                    <ul className="max-h-60 divide-y divide-outline-variant overflow-y-auto rounded-lg border border-outline-variant">
+                                        {detailNotSeen.map(id => viewerRow(id, getUserById(id) ?? detail.assignedUsers?.find(u => u.id === id),
+                                            t("detail.notSeenYet"), false))}
+                                    </ul>
+                                )}
+                            </section>
+                        </div>
+                    )}
+                    <DialogFooter>
+                        <Button variant="outline" onClick={() => setViewingNotification(null)}>{tc("close")}</Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            <ConfirmDialog
+                open={!!deleting}
+                onOpenChange={open => !open && !busy && setDeleting(null)}
+                Icon={Trash2}
+                title={t("delete.title")}
+                description={deleting ? t("delete.description", {title: deleting.title}) : undefined}
+                confirmLabel={t("delete.confirm")}
+                cancelLabel={tc("cancel")}
+                onConfirm={confirmDelete}
+                busy={busy}
+            />
+        </div>
+    );
+}

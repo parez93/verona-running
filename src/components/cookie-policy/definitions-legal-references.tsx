@@ -10,15 +10,15 @@ type DetailItemProps = {
 };
 
 const DetailItem: React.FC<DetailItemProps> = ({ title, icon: Icon, children, initiallyOpen = false }) => (
-    <details className="group border border-[#e5e5e5] rounded-[3px] overflow-hidden" open={initiallyOpen}>
-        <summary className="list-none flex items-center justify-between p-4 cursor-pointer bg-white">
+    <details className="group border border-outline-variant rounded-xl overflow-hidden" open={initiallyOpen}>
+        <summary className="list-none flex items-center justify-between p-4 cursor-pointer bg-surface-container-lowest">
             <div className="flex items-center gap-3">
-                <Icon className="h-6 w-6 text-[#333333]" />
-                <h3 className="font-bold text-[#262626] text-[13px]">{title}</h3>
+                <Icon className="h-6 w-6 text-on-surface" />
+                <h3 className="font-bold text-on-surface text-body-md">{title}</h3>
             </div>
-            <ChevronDown className="h-5 w-5 text-[#333333] transition-transform duration-200 group-open:rotate-180" />
+            <ChevronDown className="h-5 w-5 text-on-surface transition-transform duration-200 group-open:rotate-180" />
         </summary>
-        <div className="px-4 pt-4 pb-4 border-t border-[#e5e5e5] bg-white text-[13px] text-[#595858] leading-relaxed">
+        <div className="px-4 pt-4 pb-4 border-t border-outline-variant bg-surface-container-lowest text-body-md text-on-surface-variant leading-relaxed">
             {children}
         </div>
     </details>
@@ -36,64 +36,64 @@ const DefinitionsLegalReferences = () => {
                         icon={Bookmark}
                         initiallyOpen={true}
                     >
-                        <h3 className="text-[13px] text-[#262626] font-bold mb-2">
+                        <h3 className="text-body-md text-on-surface font-bold mb-2">
                             {t("items.personalData.title")}
                         </h3>
                         <p className="mb-4">{t("items.personalData.text")}</p>
 
-                        <h3 className="text-[13px] text-[#262626] font-bold mb-2">
+                        <h3 className="text-body-md text-on-surface font-bold mb-2">
                             {t("items.usageData.title")}
                         </h3>
                         <p className="mb-4">{t("items.usageData.text")}</p>
 
-                        <h3 className="text-[13px] text-[#262626] font-bold mb-2">
+                        <h3 className="text-body-md text-on-surface font-bold mb-2">
                             {t("items.user.title")}
                         </h3>
                         <p className="mb-4">{t("items.user.text")}</p>
 
-                        <h3 className="text-[13px] text-[#262626] font-bold mb-2">
+                        <h3 className="text-body-md text-on-surface font-bold mb-2">
                             {t("items.dataSubject.title")}
                         </h3>
                         <p className="mb-4">{t("items.dataSubject.text")}</p>
 
-                        <h3 className="text-[13px] text-[#262626] font-bold mb-2">
+                        <h3 className="text-body-md text-on-surface font-bold mb-2">
                             {t("items.dataProcessor.title")}
                         </h3>
                         <p className="mb-4">{t("items.dataProcessor.text")}</p>
 
-                        <h3 className="text-[13px] text-[#262626] font-bold mb-2">
+                        <h3 className="text-body-md text-on-surface font-bold mb-2">
                             {t("items.dataController.title")}
                         </h3>
                         <p className="mb-4">{t("items.dataController.text")}</p>
 
-                        <h3 className="text-[13px] text-[#262626] font-bold mb-2">
+                        <h3 className="text-body-md text-on-surface font-bold mb-2">
                             {t("items.website.title")}
                         </h3>
                         <p className="mb-4">{t("items.website.text")}</p>
 
-                        <h3 className="text-[13px] text-[#262626] font-bold mb-2">
+                        <h3 className="text-body-md text-on-surface font-bold mb-2">
                             {t("items.service.title")}
                         </h3>
                         <p className="mb-4">{t("items.service.text")}</p>
 
-                        <h3 className="text-[13px] text-[#262626] font-bold mb-2">
+                        <h3 className="text-body-md text-on-surface font-bold mb-2">
                             {t("items.eu.title")}
                         </h3>
                         <p className="mb-4">{t("items.eu.text")}</p>
 
-                        <h3 className="text-[13px] text-[#262626] font-bold mb-2">
+                        <h3 className="text-body-md text-on-surface font-bold mb-2">
                             {t("items.cookie.title")}
                         </h3>
                         <p className="mb-4">{t("items.cookie.text")}</p>
 
-                        <h3 className="text-[13px] text-[#262626] font-bold mb-2">
+                        <h3 className="text-body-md text-on-surface font-bold mb-2">
                             {t("items.trackingTool.title")}
                         </h3>
                         <p className="mb-4">{t("items.trackingTool.text")}</p>
 
-                        <div className="my-6 border-t border-gray-300"></div>
+                        <div className="my-6 border-t border-outline-variant"></div>
 
-                        <h3 className="text-[13px] text-[#262626] font-bold mb-2">
+                        <h3 className="text-body-md text-on-surface font-bold mb-2">
                             {t("items.legalReferences.title")}
                         </h3>
                         <p className="mb-4">{t("items.legalReferences.text")}</p>

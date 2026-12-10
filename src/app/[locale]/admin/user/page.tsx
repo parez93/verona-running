@@ -1,401 +1,338 @@
-"use client"
+"use client";
 
-import {useEffect, useState} from "react"
-import {Card, CardContent, CardHeader, CardTitle} from "@/components/ui/card"
-import {Avatar, AvatarFallback, AvatarImage} from "@/components/ui/avatar"
-import {Badge} from "@/components/ui/badge"
-import {Input} from "@/components/ui/input"
-import {Button} from "@/components/ui/button"
-import {Label} from "@/components/ui/label"
-import {
-    Dialog,
-    DialogContent,
-    DialogDescription,
-    DialogFooter,
-    DialogHeader,
-    DialogTitle,
-} from "@/components/ui/dialog"
-import {Table, TableBody, TableCell, TableHead, TableHeader, TableRow,} from "@/components/ui/table"
-import {Calendar, Edit, Search, Trash2, Users} from "lucide-react"
-import {format} from "date-fns"
-import {it} from "date-fns/locale"
-import {toast} from "sonner"
-import {User, UserInsert, UserUpdate} from "@/types/models/user";
+import {useCallback, useEffect, useMemo, useState} from "react";
+import {useLocale, useTranslations} from "next-intl";
+import {format} from "date-fns";
+import {Copy, History, ListFilter, Pencil, Trash2, UserRoundX, Users} from "lucide-react";
+import {toast} from "sonner";
+import type {User, UserUpdate} from "@/types/models/user";
 import {deleteUserAct, updateUserAct, userListAct} from "@/app/[locale]/admin/user/actions";
+import {Button} from "@/components/ui/button";
+import {Input} from "@/components/ui/input";
+import {Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle} from "@/components/ui/dialog";
+import {Avatar, Chip, EmptyState, ErrorState, Surface} from "@/components/vr/primitives";
+import {
+    AdminHeader,
+    AdminKpi,
+    AdminSearch,
+    ConfirmDialog,
+    Field,
+    IconAction,
+    TableSkeleton,
+    tdClass,
+    thClass,
+} from "@/components/vr/admin/AdminUi";
+
+const shortId = (id: string) => (id.length > 14 ? `${id.slice(0, 8)}…${id.slice(-4)}` : id);
+
+const toDateInput = (value: string | null | undefined) => {
+    if (!value) return "";
+    try {
+        return format(new Date(value), "yyyy-MM-dd");
+    } catch {
+        return "";
+    }
+};
 
 export default function AdminUserPage() {
-    const [users, setUsers] = useState<User[]>([])
-    const [searchQuery, setSearchQuery] = useState("")
-    const [editingUser, setEditingUser] = useState<User | null>(null)
-    const [editForm, setEditForm] = useState({
-        name: "",
-        surname: "",
-        date_of_birth: ""
-    })
+    const t = useTranslations("uiAdmin.users");
+    const tc = useTranslations("uiAdmin.common");
+    const locale = useLocale();
 
-    useEffect(() => {
-        const fetchUsers = async () => {
-            try {
-                const data = await userListAct()
-                setUsers(data);
-            } catch (err) {
-                console.error("Error fetching account", err);
-            } finally {
-            }
-        };
+    const [users, setUsers] = useState<User[]>([]);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState(false);
+    const [searchQuery, setSearchQuery] = useState("");
 
-        fetchUsers();
+    const [editingUser, setEditingUser] = useState<User | null>(null);
+    const [editForm, setEditForm] = useState({name: "", surname: "", date_of_birth: ""});
+    const [saving, setSaving] = useState(false);
+
+    const [deleting, setDeleting] = useState<User | null>(null);
+    const [busy, setBusy] = useState(false);
+
+    const load = useCallback(async () => {
+        setLoading(true);
+        setError(false);
+        try {
+            setUsers(await userListAct());
+        } catch (err) {
+            console.error("Error fetching users", err);
+            setError(true);
+        } finally {
+            setLoading(false);
+        }
     }, []);
 
+    useEffect(() => {
+        load();
+    }, [load]);
 
+    const fmtDate = (value?: string | null) => {
+        if (!value) return null;
+        const d = new Date(value);
+        return Number.isNaN(d.getTime()) ? null : d.toLocaleDateString(locale, {day: "2-digit", month: "2-digit", year: "numeric"});
+    };
+    const fmtDateTime = (value?: string | null) => {
+        if (!value) return null;
+        const d = new Date(value);
+        return Number.isNaN(d.getTime())
+            ? null
+            : d.toLocaleString(locale, {day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit"});
+    };
 
-    // Filtra utenti in base alla ricerca
-    const filteredUsers = users.filter(user =>
-        user.name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        user.surname?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        user.id.toLowerCase().includes(searchQuery.toLowerCase())
-    )
+    const filteredUsers = useMemo(() => {
+        const q = searchQuery.trim().toLowerCase();
+        if (!q) return users;
+        return users.filter(u =>
+            [u.name, u.surname, `${u.name} ${u.surname}`, u.id, u.email].some(v => v?.toLowerCase().includes(q)),
+        );
+    }, [users, searchQuery]);
 
-    const formatDate = (dateString: string | undefined) => {
+    const lastEdit = useMemo(() => {
+        const times = users.map(u => (u.edited_at ? new Date(u.edited_at).getTime() : NaN)).filter(n => !Number.isNaN(n));
+        return times.length ? new Date(Math.max(...times)).toISOString() : null;
+    }, [users]);
+
+    const lastEditLabel = lastEdit
+        ? new Date(lastEdit).toLocaleString(locale, {day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit"})
+        : "—";
+
+    const copyId = async (id: string) => {
         try {
-            const date = new Date(dateString ?? '')
-            return format(date, "dd/MM/yyyy HH:mm", { locale: it })
+            await navigator.clipboard.writeText(id);
+            toast.success(t("toast.idCopied"));
         } catch {
-            return "N/A"
+            toast.error(t("toast.copyError"));
         }
-    }
+    };
 
-    const formatDateInput = (dateString: string | null) => {
-        if (!dateString) return ""
-        try {
-            const date = new Date(dateString)
-            return format(date, "yyyy-MM-dd")
-        } catch {
-            return ""
-        }
-    }
-
-    const getInitials = (name: string, surname: string) => {
-        return `${name.charAt(0)}${surname.charAt(0)}`.toUpperCase()
-    }
-
-    const handleEditClick = (user: User) => {
-        setEditingUser(user)
-        setEditForm({
-            name: user.name ?? "",
-            surname: user.surname ?? "",
-            date_of_birth: formatDateInput(user.date_of_birth ?? "")
-        })
-    }
+    const openEdit = (user: User) => {
+        setEditingUser(user);
+        setEditForm({name: user.name ?? "", surname: user.surname ?? "", date_of_birth: toDateInput(user.date_of_birth)});
+    };
 
     const handleSaveEdit = async () => {
-        if (!editingUser) return
-
+        if (!editingUser) return;
         if (!editForm.name.trim() || !editForm.surname.trim()) {
-            toast.error("Nome e cognome sono obbligatori")
-            return
+            toast.error(t("form.required"));
+            return;
         }
-
-        const user = users.find(user =>
-            user.id === editingUser.id
-        )
-
-        const updatedUser: UserUpdate = {
-            ...user,
-            name: editForm.name.trim() ?? '',
-            surname: editForm.surname.trim() ?? '',
-            date_of_birth: editForm.date_of_birth ?? '',
-            edited_at: new Date().toISOString() ?? ''
+        setSaving(true);
+        try {
+            const user = users.find(u => u.id === editingUser.id);
+            const updatedUser: UserUpdate = {
+                ...user,
+                name: editForm.name.trim(),
+                surname: editForm.surname.trim(),
+                date_of_birth: editForm.date_of_birth || null,
+                edited_at: new Date().toISOString(),
+            };
+            const updated = await updateUserAct(updatedUser);
+            setUsers(prev => prev.map(u => (u.id === updated.id ? updated : u)));
+            toast.success(t("toast.updated"));
+            setEditingUser(null);
+        } catch (err) {
+            console.error("updateUser", err);
+            toast.error(t("toast.saveError"));
+        } finally {
+            setSaving(false);
         }
+    };
 
-        const userUpdated = await updateUserAct(updatedUser);
-
-        setUsers(users.map(user =>
-            user.id === userUpdated.id
-                ? userUpdated
-                : user
-        ))
-
-
-        toast.success("Utente modificato con successo")
-        setEditingUser(null)
-    }
-
-    const handleDeleteUser = async (userId: string, userName: string) => {
-        if (confirm(`Sei sicuro di voler eliminare l'utente ${userName}?`)) {
-            const data = await deleteUserAct(userId)
-            if(data.success) {
-                setUsers(users.filter(user => user.id !== userId))
-                toast.success("Utente eliminato con successo")
+    const confirmDelete = async () => {
+        if (!deleting) return;
+        setBusy(true);
+        try {
+            const data = await deleteUserAct(deleting.id);
+            if (data.success) {
+                setUsers(prev => prev.filter(u => u.id !== deleting.id));
+                toast.success(t("toast.deleted"));
             }
+            setDeleting(null);
+        } catch (err) {
+            console.error("deleteUser", err);
+            toast.error(t("toast.deleteError"));
+        } finally {
+            setBusy(false);
         }
-    }
+    };
+
+    const roleChip = (user: User) =>
+        user.is_admin ? <Chip tone="primary">{t("role.admin")}</Chip> : <Chip>{t("role.runner")}</Chip>;
+
+    const idButton = (user: User) => (
+        <button
+            type="button"
+            onClick={() => copyId(user.id)}
+            title={t("copyId")}
+            aria-label={t("copyIdAria", {id: user.id})}
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-md bg-surface-container px-2.5 font-mono text-mono-sm text-on-surface-variant transition hover:bg-surface-container-high hover:text-on-surface"
+        >
+            {shortId(user.id)}<Copy className="size-3.5"/>
+        </button>
+    );
+
+    const rowActions = (user: User) => (
+        <>
+            <IconAction label={t("actions.edit")} Icon={Pencil} onClick={() => openEdit(user)}/>
+            <IconAction label={t("actions.delete")} Icon={Trash2} tone="danger" onClick={() => setDeleting(user)}/>
+        </>
+    );
+
+    const notSet = <span className="text-on-surface-variant italic">{t("notSet")}</span>;
 
     return (
-        <div className="min-h-screen bg-gradient-to-b from-background to-muted/20">
-            {/* Header */}
-            <header className="border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 ">
-                <div className="container mx-auto px-4 py-6">
-                    <div className="flex items-center gap-3">
-                        <div className="h-10 w-10 rounded-lg bg-primary/10 flex items-center justify-center">
-                            <Users className="h-5 w-5 text-primary" />
-                        </div>
-                        <div>
-                            <h1 className="text-2xl sm:text-3xl font-bold">Gestione Utenti</h1>
-                            <p className="text-sm text-muted-foreground">Amministrazione e gestione degli utenti registrati</p>
-                        </div>
-                    </div>
-                </div>
-            </header>
+        <div className="flex min-w-0 flex-col gap-5">
+            <AdminHeader title={t("title")} description={t("subtitle")}/>
 
-            {/* Main Content */}
-            <main className="container mx-auto px-4 py-8">
-                {/* Stats Cards */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-8">
-                    <Card>
-                        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                            <CardTitle className="text-sm font-medium">Totale Utenti</CardTitle>
-                            <Users className="h-4 w-4 text-muted-foreground" />
-                        </CardHeader>
-                        <CardContent>
-                            <div className="text-2xl font-bold">{users.length}</div>
-                            <p className="text-xs text-muted-foreground">Utenti registrati nel sistema</p>
-                        </CardContent>
-                    </Card>
+            <section aria-label={t("kpiAria")} className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
+                <AdminKpi label={t("kpi.total")} value={users.length} Icon={Users} loading={loading}/>
+                <AdminKpi label={t("kpi.results")} value={filteredUsers.length} Icon={ListFilter} tone="primary" loading={loading}/>
+                <AdminKpi label={t("kpi.lastEdit")} value={<span className="text-title-md sm:text-headline-sm">{lastEditLabel}</span>} Icon={History} loading={loading} className="col-span-2 sm:col-span-1"/>
+            </section>
 
-                    <Card>
-                        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                            <CardTitle className="text-sm font-medium">Risultati Ricerca</CardTitle>
-                            <Search className="h-4 w-4 text-muted-foreground" />
-                        </CardHeader>
-                        <CardContent>
-                            <div className="text-2xl font-bold">{filteredUsers.length}</div>
-                            <p className="text-xs text-muted-foreground">Utenti trovati</p>
-                        </CardContent>
-                    </Card>
+            <AdminSearch
+                value={searchQuery}
+                onChange={setSearchQuery}
+                placeholder={t("search")}
+                clearLabel={tc("clearSearch")}
+                className="sm:max-w-md"
+            />
 
-                    <Card className="sm:col-span-2 lg:col-span-1">
-                        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                            <CardTitle className="text-sm font-medium">Ultima Modifica</CardTitle>
-                            <Calendar className="h-4 w-4 text-muted-foreground" />
-                        </CardHeader>
-                        <CardContent>
-                            <div className="text-sm font-bold">
-                                {users.length > 0 ? formatDate(users[0].edited_at!) : "N/A"}
-                            </div>
-                            <p className="text-xs text-muted-foreground">Ultimo aggiornamento</p>
-                        </CardContent>
-                    </Card>
-                </div>
-
-                {/* Search Bar */}
-                <Card className="mb-6">
-                    <CardContent className="pt-6">
-                        <div className="relative">
-                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                            <Input
-                                type="text"
-                                placeholder="Cerca per nome, cognome o ID..."
-                                value={searchQuery}
-                                onChange={(e) => setSearchQuery(e.target.value)}
-                                className="pl-10"
-                            />
-                        </div>
-                    </CardContent>
-                </Card>
-
-                {/* Desktop Table View */}
-                <Card className="hidden md:block">
-                    <CardContent className="p-0">
+            {error ? (
+                <ErrorState
+                    title={t("error.title")}
+                    description={t("error.description")}
+                    action={<Button variant="outline" onClick={load}>{tc("retry")}</Button>}
+                />
+            ) : loading ? (
+                <Surface className="overflow-hidden"><TableSkeleton/></Surface>
+            ) : users.length === 0 ? (
+                <EmptyState Icon={Users} title={t("empty.title")} description={t("empty.description")}/>
+            ) : filteredUsers.length === 0 ? (
+                <EmptyState Icon={UserRoundX} title={t("noResults.title")} description={t("noResults.description")}/>
+            ) : (
+                <>
+                    <Surface className="hidden overflow-hidden md:block">
                         <div className="overflow-x-auto">
-                            <Table>
-                                <TableHeader>
-                                    <TableRow>
-                                        <TableHead className="w-[80px]">Avatar</TableHead>
-                                        <TableHead>Nome</TableHead>
-                                        <TableHead>Cognome</TableHead>
-                                        <TableHead>Data di Nascita</TableHead>
-                                        <TableHead>Ultima Modifica</TableHead>
-                                        <TableHead>ID</TableHead>
-                                        <TableHead className="text-right">Azioni</TableHead>
-                                    </TableRow>
-                                </TableHeader>
-                                <TableBody>
-                                    {filteredUsers.length === 0 ? (
-                                        <TableRow>
-                                            <TableCell colSpan={7} className="text-center py-8 text-muted-foreground">
-                                                Nessun utente trovato
-                                            </TableCell>
-                                        </TableRow>
-                                    ) : (
-                                        filteredUsers.map((user) => (
-                                            <TableRow key={user.id}>
-                                                <TableCell>
-                                                    <Avatar className="h-10 w-10">
-                                                        <AvatarImage src={user.img_base64!} alt={`${user.name} ${user.surname}`} />
-                                                        <AvatarFallback>{getInitials(user.name ?? '', user.surname ?? '')}</AvatarFallback>
-                                                    </Avatar>
-                                                </TableCell>
-                                                <TableCell className="font-medium">{user.name}</TableCell>
-                                                <TableCell className="font-medium">{user.surname}</TableCell>
-                                                <TableCell>
-                                                    {user.date_of_birth ? formatDate(user.date_of_birth) : (
-                                                        <Badge variant="outline" className="text-xs">Non specificata</Badge>
-                                                    )}
-                                                </TableCell>
-                                                <TableCell className="text-sm text-muted-foreground">
-                                                    {formatDate(user.edited_at!)}
-                                                </TableCell>
-                                                <TableCell>
-                                                    <code className="text-xs bg-muted px-2 py-1 rounded">
-                                                        {user.id}
-                                                    </code>
-                                                </TableCell>
-                                                <TableCell className="text-right">
-                                                    <div className="flex justify-end gap-2">
-                                                        <Button
-                                                            size="sm"
-                                                            variant="ghost"
-                                                            onClick={() => handleEditClick(user)}
-                                                        >
-                                                            <Edit className="h-4 w-4" />
-                                                        </Button>
-                                                        <Button
-                                                            size="sm"
-                                                            variant="ghost"
-                                                            className="text-destructive hover:text-destructive"
-                                                            onClick={() => handleDeleteUser(user.id, `${user.name} ${user.surname}`)}
-                                                        >
-                                                            <Trash2 className="h-4 w-4" />
-                                                        </Button>
-                                                    </div>
-                                                </TableCell>
-                                            </TableRow>
-                                        ))
-                                    )}
-                                </TableBody>
-                            </Table>
+                            <table className="w-full border-collapse text-left">
+                                <thead>
+                                <tr className="border-b border-outline-variant bg-surface-container-low">
+                                    <th className={thClass}>{t("table.user")}</th>
+                                    <th className={thClass}>{t("table.birth")}</th>
+                                    <th className={thClass}>{t("table.lastEdit")}</th>
+                                    <th className={thClass}>{t("table.id")}</th>
+                                    <th className={thClass}>{t("table.role")}</th>
+                                    <th className={`${thClass} text-right`}>{t("table.actions")}</th>
+                                </tr>
+                                </thead>
+                                <tbody className="divide-y divide-outline-variant text-body-sm text-on-surface">
+                                {filteredUsers.map(user => (
+                                    <tr key={user.id} className="transition-colors hover:bg-surface-container-low">
+                                        <td className={tdClass}>
+                                            <div className="flex min-w-0 items-center gap-3">
+                                                <Avatar name={user.name} surname={user.surname} src={user.img_base64} size={40}/>
+                                                <div className="min-w-0">
+                                                    <p className="truncate font-semibold">{user.name} {user.surname}</p>
+                                                    <p className="max-w-[240px] truncate text-on-surface-variant">{user.email}</p>
+                                                </div>
+                                            </div>
+                                        </td>
+                                        <td className={`${tdClass} whitespace-nowrap font-mono text-mono-sm`}>{fmtDate(user.date_of_birth) ?? notSet}</td>
+                                        <td className={`${tdClass} whitespace-nowrap text-on-surface-variant`}>{fmtDateTime(user.edited_at) ?? "—"}</td>
+                                        <td className={tdClass}>{idButton(user)}</td>
+                                        <td className={tdClass}>{roleChip(user)}</td>
+                                        <td className={tdClass}>
+                                            <div className="flex justify-end">{rowActions(user)}</div>
+                                        </td>
+                                    </tr>
+                                ))}
+                                </tbody>
+                            </table>
                         </div>
-                    </CardContent>
-                </Card>
+                    </Surface>
 
-                {/* Mobile Card View */}
-                <div className="md:hidden space-y-4">
-                    {filteredUsers.length === 0 ? (
-                        <Card>
-                            <CardContent className="py-8 text-center text-muted-foreground">
-                                Nessun utente trovato
-                            </CardContent>
-                        </Card>
-                    ) : (
-                        filteredUsers.map((user) => (
-                            <Card key={user.id} className="overflow-hidden">
-                                <CardContent className="p-4">
-                                    <div className="flex items-start gap-4 mb-4">
-                                        <Avatar className="h-16 w-16">
-                                            <AvatarImage src={user.img_base64!} alt={`${user.name} ${user.surname}`} />
-                                            <AvatarFallback>{getInitials(user.name ?? '', user.surname ?? '')}</AvatarFallback>
-                                        </Avatar>
-                                        <div className="flex-1 min-w-0">
-                                            <h3 className="font-semibold text-lg truncate">
-                                                {user.name} {user.surname}
-                                            </h3>
-                                            <p className="text-sm text-muted-foreground">
-                                                ID: <code className="text-xs bg-muted px-1 py-0.5 rounded">{user.id}</code>
-                                            </p>
+                    <ul className="flex flex-col gap-3 md:hidden">
+                        {filteredUsers.map(user => (
+                            <li key={user.id}>
+                                <Surface className="overflow-hidden">
+                                    <div className="flex items-start gap-3 p-4">
+                                        <Avatar name={user.name} surname={user.surname} src={user.img_base64} size={48}/>
+                                        <div className="min-w-0 flex-1">
+                                            <div className="flex items-start justify-between gap-2">
+                                                <p className="truncate font-display text-title-md text-on-surface">{user.name} {user.surname}</p>
+                                                {roleChip(user)}
+                                            </div>
+                                            <p className="truncate text-body-sm text-on-surface-variant">{user.email}</p>
                                         </div>
                                     </div>
-
-                                    <div className="space-y-2 mb-4">
-                                        <div className="flex items-center justify-between text-sm">
-                                            <span className="text-muted-foreground">Data di Nascita:</span>
-                                            {user.date_of_birth ? (
-                                                <span className="font-medium">{formatDate(user.date_of_birth)}</span>
-                                            ) : (
-                                                <Badge variant="outline" className="text-xs">Non specificata</Badge>
-                                            )}
+                                    <dl className="grid grid-cols-2 gap-3 px-4 pb-3 text-body-sm">
+                                        <div>
+                                            <dt className="text-label-sm text-on-surface-variant">{t("table.birth")}</dt>
+                                            <dd className="font-mono text-on-surface">{fmtDate(user.date_of_birth) ?? notSet}</dd>
                                         </div>
-                                        <div className="flex items-center justify-between text-sm">
-                                            <span className="text-muted-foreground">Ultima Modifica:</span>
-                                            <span className="font-medium text-xs">{formatDate(user.edited_at!)}</span>
+                                        <div>
+                                            <dt className="text-label-sm text-on-surface-variant">{t("table.lastEdit")}</dt>
+                                            <dd className="text-on-surface">{fmtDateTime(user.edited_at) ?? "—"}</dd>
                                         </div>
+                                    </dl>
+                                    <div className="flex items-center justify-between gap-2 border-t border-outline-variant px-2 py-1 pl-4">
+                                        {idButton(user)}
+                                        <div className="flex">{rowActions(user)}</div>
                                     </div>
+                                </Surface>
+                            </li>
+                        ))}
+                    </ul>
+                </>
+            )}
 
-                                    <div className="flex gap-2">
-                                        <Button
-                                            size="sm"
-                                            variant="outline"
-                                            className="flex-1"
-                                            onClick={() => handleEditClick(user)}
-                                        >
-                                            <Edit className="h-4 w-4 mr-2" />
-                                            Modifica
-                                        </Button>
-                                        <Button
-                                            size="sm"
-                                            variant="outline"
-                                            className="flex-1 text-destructive hover:text-destructive"
-                                            onClick={() => handleDeleteUser(user.id, `${user.name} ${user.surname}`)}
-                                        >
-                                            <Trash2 className="h-4 w-4 mr-2" />
-                                            Elimina
-                                        </Button>
-                                    </div>
-                                </CardContent>
-                            </Card>
-                        ))
-                    )}
-                </div>
-            </main>
-
-            {/* Edit User Dialog */}
-            <Dialog open={!!editingUser} onOpenChange={(open) => !open && setEditingUser(null)}>
-                <DialogContent className="sm:max-w-[425px]">
-                    <DialogHeader>
-                        <DialogTitle>Modifica Utente</DialogTitle>
-                        <DialogDescription>
-                            Modifica i dati dell&apos;utente. Clicca su salva quando hai finito.
-                        </DialogDescription>
+            <Dialog open={!!editingUser} onOpenChange={open => !open && !saving && setEditingUser(null)}>
+                <DialogContent className="sm:max-w-md">
+                    <DialogHeader className="border-b border-outline-variant pb-4">
+                        <DialogTitle className="font-display text-headline-md text-on-surface">{t("form.title")}</DialogTitle>
+                        <DialogDescription>{editingUser?.email}</DialogDescription>
                     </DialogHeader>
-                    <div className="grid gap-4 py-4">
-                        <div className="grid gap-2">
-                            <Label htmlFor="edit-name">Nome *</Label>
-                            <Input
-                                id="edit-name"
-                                value={editForm.name}
-                                onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
-                                placeholder="Inserisci il nome"
-                            />
-                        </div>
-                        <div className="grid gap-2">
-                            <Label htmlFor="edit-surname">Cognome *</Label>
-                            <Input
-                                id="edit-surname"
-                                value={editForm.surname}
-                                onChange={(e) => setEditForm({ ...editForm, surname: e.target.value })}
-                                placeholder="Inserisci il cognome"
-                            />
-                        </div>
-                        <div className="grid gap-2">
-                            <Label htmlFor="edit-dob">Data di Nascita</Label>
-                            <Input
-                                id="edit-dob"
-                                type="date"
-                                value={editForm.date_of_birth}
-                                onChange={(e) => setEditForm({ ...editForm, date_of_birth: e.target.value })}
-                            />
-                        </div>
-                    </div>
-                    <DialogFooter>
-                        <Button variant="outline" onClick={() => setEditingUser(null)}>
-                            Annulla
-                        </Button>
-                        <Button onClick={handleSaveEdit}>
-                            Salva modifiche
-                        </Button>
+                    <form
+                        id="user-form"
+                        className="flex flex-col gap-4"
+                        onSubmit={e => {
+                            e.preventDefault();
+                            handleSaveEdit();
+                        }}
+                    >
+                        <Field label={t("form.name")} htmlFor="u-name">
+                            <Input id="u-name" value={editForm.name} autoComplete="off"
+                                   onChange={e => setEditForm({...editForm, name: e.target.value})}/>
+                        </Field>
+                        <Field label={t("form.surname")} htmlFor="u-surname">
+                            <Input id="u-surname" value={editForm.surname} autoComplete="off"
+                                   onChange={e => setEditForm({...editForm, surname: e.target.value})}/>
+                        </Field>
+                        <Field label={t("form.birth")} htmlFor="u-dob">
+                            <Input id="u-dob" type="date" className="font-mono text-mono-sm" value={editForm.date_of_birth}
+                                   onChange={e => setEditForm({...editForm, date_of_birth: e.target.value})}/>
+                        </Field>
+                    </form>
+                    <DialogFooter className="border-t border-outline-variant pt-4">
+                        <Button variant="outline" onClick={() => setEditingUser(null)} disabled={saving}>{tc("cancel")}</Button>
+                        <Button type="submit" form="user-form" disabled={saving}>{saving ? tc("saving") : tc("saveChanges")}</Button>
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
+
+            <ConfirmDialog
+                open={!!deleting}
+                onOpenChange={open => !open && !busy && setDeleting(null)}
+                Icon={UserRoundX}
+                title={t("delete.title")}
+                description={deleting ? t("delete.description", {name: `${deleting.name} ${deleting.surname}`}) : undefined}
+                confirmLabel={t("delete.confirm")}
+                cancelLabel={tc("cancel")}
+                onConfirm={confirmDelete}
+                busy={busy}
+            />
         </div>
-    )
+    );
 }

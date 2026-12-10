@@ -1,740 +1,610 @@
-// /app/[locale]/admin/event/page_chatgpt.tsx
-"use client"
+"use client";
 
-import {useEffect, useState} from "react"
-import {Card, CardContent, CardHeader, CardTitle} from "@/components/ui/card"
-import {Badge} from "@/components/ui/badge"
-import {Input} from "@/components/ui/input"
-import {Button} from "@/components/ui/button"
-import {Label} from "@/components/ui/label"
-import {Textarea} from "@/components/ui/textarea"
-import {
-    Dialog,
-    DialogContent,
-    DialogDescription,
-    DialogFooter,
-    DialogHeader,
-    DialogTitle,
-} from "@/components/ui/dialog"
-import {Table, TableBody, TableCell, TableHead, TableHeader, TableRow,} from "@/components/ui/table"
-import {Calendar, Clock, Copy, Edit, MapPin, Plus, Search, Trash2} from "lucide-react"
-import {format} from "date-fns"
-import {it} from "date-fns/locale"
-import {toast} from "sonner"
+import {useCallback, useEffect, useMemo, useState} from "react";
+import {useLocale, useTranslations} from "next-intl";
+import {format} from "date-fns";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import {CalendarClock, CalendarDays, CalendarPlus, Copy, ImageOff, ListFilter, MapPin, Pencil, Plus, Trash2, UserMinus, Users} from "lucide-react";
+import {toast} from "sonner";
 import {
     deleteEventAct,
     deleteRegistrationByIdAct,
     eventListWithRegistrationsAct,
     makeEventAct,
-    updateEventAct
+    updateEventAct,
 } from "@/app/[locale]/admin/event/actions";
-import {Event, EventInsert, EventUpdate} from "@/types/models/event";
+import type {Event, EventInsert, EventUpdate} from "@/types/models/event";
+import {Button} from "@/components/ui/button";
+import {Input} from "@/components/ui/input";
+import {Textarea} from "@/components/ui/textarea";
+import {Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle} from "@/components/ui/dialog";
+import {Avatar, Chip, EmptyState, ErrorState, Surface} from "@/components/vr/primitives";
+import SafeImg from "@/components/vr/SafeImg";
+import {eventImage, isPast} from "@/components/vr/eventFormat";
+import {
+    AdminHeader,
+    AdminKpi,
+    AdminSearch,
+    ConfirmDialog,
+    Field,
+    IconAction,
+    Segmented,
+    TableSkeleton,
+    tdClass,
+    thClass,
+} from "@/components/vr/admin/AdminUi";
 
-type DialogMode = "create" | "edit" | null
-
-// Types for registration with user (based on your DB types)
 type RegistrationWithUser = {
-    id: number
-    id_event: number
-    id_user: string
-    created_at: string
-    updated_at: string
+    id: number;
+    id_event: number;
+    id_user: string;
+    created_at: string;
+    updated_at: string;
     psn_data?: {
-        id: string
-        name: string
-        surname: string
-        email: string
-        date_of_birth?: string | null
-        img_base64?: string | null
-        is_admin?: boolean
-    }
-}
+        id: string;
+        name: string;
+        surname: string;
+        email: string;
+        date_of_birth?: string | null;
+        img_base64?: string | null;
+        is_admin?: boolean;
+    };
+};
 
 type EventWithRegs = Event & {
-    registrations?: RegistrationWithUser[]
-    registrations_count?: number
+    registrations?: RegistrationWithUser[];
+    registrations_count?: number;
+};
+
+type DialogMode = "create" | "edit" | null;
+type StatusFilter = "all" | "upcoming" | "past";
+
+const EMPTY_FORM = {
+    title: "",
+    img: "",
+    datetime: "",
+    info: "",
+    route_url: "",
+    location_url: "",
+    location_label: "",
+    distance: 0,
+};
+
+const regCount = (e: EventWithRegs) => e.registrations_count ?? e.registrations?.length ?? 0;
+
+const toDateTimeLocal = (value: string) => {
+    try {
+        return format(new Date(value), "yyyy-MM-dd'T'HH:mm");
+    } catch {
+        return "";
+    }
+};
+
+function Thumb({event, className}: { event: Event; className: string }) {
+    const src = eventImage(event.img, event.id);
+    return (
+        <div className={`relative shrink-0 overflow-hidden bg-surface-container ${className}`}>
+            <ImageOff className="absolute left-1/2 top-1/2 size-5 -translate-x-1/2 -translate-y-1/2 text-outline"/>
+            {src && <SafeImg src={src} alt="" className="relative size-full object-cover"/>}
+        </div>
+    );
 }
 
 export default function AdminEventPage() {
-    const [events, setEvents] = useState<EventWithRegs[]>([])
-    const [searchQuery, setSearchQuery] = useState("")
-    const [dialogMode, setDialogMode] = useState<DialogMode>(null)
-    const [editingEvent, setEditingEvent] = useState<Event | null>(null)
-    const [eventForm, setEventForm] = useState({
-        title: "",
-        img: "",
-        datetime: "",
-        info: "",
-        route_url: "",
-        location_url: "",
-        location_label: "",
-        distance: 0
-    })
+    const t = useTranslations("uiAdmin.events");
+    const tc = useTranslations("uiAdmin.common");
+    const locale = useLocale();
 
-    // Nuovo stato per modale iscritti
-    const [openRegsDialog, setOpenRegsDialog] = useState(false)
-    const [selectedEventForRegs, setSelectedEventForRegs] = useState<EventWithRegs | null>(null)
-    const [selectedEventRegistrations, setSelectedEventRegistrations] = useState<RegistrationWithUser[]>([])
+    const [events, setEvents] = useState<EventWithRegs[]>([]);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState(false);
+    const [searchQuery, setSearchQuery] = useState("");
+    const [status, setStatus] = useState<StatusFilter>("all");
 
-    useEffect(() => {
-        const fetchEvents = async () => {
-            try {
-                // Carico tutto in una singola query (eventListWithRegistrationsAct)
-                const data = await eventListWithRegistrationsAct()
-                console.log("events with regs", data)
-                setEvents(data);
-            } catch (err) {
-                console.error("Error fetching account", err);
-            } finally {
-            }
-        };
+    const [dialogMode, setDialogMode] = useState<DialogMode>(null);
+    const [editingEvent, setEditingEvent] = useState<Event | null>(null);
+    const [eventForm, setEventForm] = useState(EMPTY_FORM);
+    const [saving, setSaving] = useState(false);
 
-        fetchEvents();
+    const [deleting, setDeleting] = useState<EventWithRegs | null>(null);
+    const [busy, setBusy] = useState(false);
+
+    const [regsEvent, setRegsEvent] = useState<EventWithRegs | null>(null);
+    const [removingReg, setRemovingReg] = useState<RegistrationWithUser | null>(null);
+
+    const load = useCallback(async () => {
+        setLoading(true);
+        setError(false);
+        try {
+            setEvents(await eventListWithRegistrationsAct());
+        } catch (err) {
+            console.error("Error fetching events", err);
+            setError(true);
+        } finally {
+            setLoading(false);
+        }
     }, []);
 
-    // Filtra eventi in base alla ricerca
-    const filteredEvents = events.filter(event =>
-        event.title?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        event.location_label?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        event.info?.toLowerCase().includes(searchQuery.toLowerCase())
-    )
+    useEffect(() => {
+        load();
+    }, [load]);
 
-    const formatDate = (dateString: string) => {
-        try {
-            const date = new Date(dateString)
-            return format(date, "dd/MM/yyyy HH:mm", {locale: it})
-        } catch {
-            return "N/A"
-        }
-    }
+    const fmtDate = (iso: string) => {
+        const d = new Date(iso);
+        if (Number.isNaN(d.getTime())) return "—";
+        return d.toLocaleDateString(locale, {weekday: "short", day: "numeric", month: "short", year: "numeric"});
+    };
+    const fmtTime = (iso: string) => {
+        const d = new Date(iso);
+        return Number.isNaN(d.getTime()) ? "" : d.toLocaleTimeString(locale, {hour: "2-digit", minute: "2-digit"});
+    };
+    const fmtDateTime = (iso: string) => `${fmtDate(iso)} · ${fmtTime(iso)}`;
 
-    const formatDateTimeLocal = (dateString: string) => {
-        try {
-            const date = new Date(dateString)
-            return format(date, "yyyy-MM-dd'T'HH:mm")
-        } catch {
-            return ""
-        }
-    }
+    const upcomingCount = useMemo(() => events.filter(e => !isPast(e.datetime)).length, [events]);
 
-    const isUpcoming = (dateString: string) => {
-        return new Date(dateString) > new Date()
-    }
+    const filteredEvents = useMemo(() => {
+        const q = searchQuery.trim().toLowerCase();
+        return events.filter(e => {
+            const past = isPast(e.datetime);
+            if (status === "upcoming" && past) return false;
+            if (status === "past" && !past) return false;
+            if (!q) return true;
+            return [e.title, e.location_label, e.info].some(v => v?.toLowerCase().includes(q));
+        });
+    }, [events, searchQuery, status]);
 
-    const upcomingEvents = events.filter(e => isUpcoming(e.datetime))
+    const openCreate = () => {
+        setDialogMode("create");
+        setEditingEvent(null);
+        setEventForm(EMPTY_FORM);
+    };
 
-    const handleCreateClick = () => {
-        setDialogMode("create")
-        setEventForm({
-            title: "",
-            img: "",
-            datetime: "",
-            info: "",
-            route_url: "",
-            location_url: "",
-            location_label: "",
-            distance: 0
-        })
-    }
-
-    const handleEditClick = (event: Event) => {
-        setDialogMode("edit")
-        setEditingEvent(event)
+    const openEdit = (event: Event) => {
+        setDialogMode("edit");
+        setEditingEvent(event);
         setEventForm({
             title: event.title,
-            img: event.img,
-            datetime: formatDateTimeLocal(event.datetime),
+            img: event.img ?? "",
+            datetime: toDateTimeLocal(event.datetime),
             info: event.info,
             route_url: event.route_url,
             location_url: event.location_url,
             location_label: event.location_label,
-            distance: event.distance
-        })
-    }
+            distance: event.distance,
+        });
+    };
 
-    const handleCopyClick = (event: Event) => {
-        setDialogMode("create")
-        //setEditingEvent(event)
+    const openDuplicate = (event: Event) => {
+        setDialogMode("create");
+        setEditingEvent(null);
         setEventForm({
             title: event.title,
-            img: event.img,
-            datetime: formatDateTimeLocal(event.datetime),
+            img: event.img ?? "",
+            datetime: toDateTimeLocal(event.datetime),
             info: event.info,
             route_url: event.route_url,
             location_url: event.location_url,
             location_label: event.location_label,
-            distance: event.distance
-        })
-    }
+            distance: event.distance,
+        });
+    };
+
+    const closeDialog = () => {
+        if (saving) return;
+        setDialogMode(null);
+        setEditingEvent(null);
+    };
 
     const handleSave = async () => {
-        console.log("handleSave", dialogMode)
-        if (!eventForm.title.trim() || !eventForm.img.trim() || !eventForm.datetime || !eventForm.location_label.trim()) {
-            toast.error("Compila tutti i campi obbligatori")
-            return
+        if (!eventForm.title.trim() || !eventForm.datetime || !eventForm.location_label.trim()) {
+            toast.error(t("form.required"));
+            return;
         }
-
-        if (dialogMode === "create") {
-            const newEvent: EventInsert = {
-                title: eventForm.title.trim(),
-                img: eventForm.img.trim(),
-                datetime: eventForm.datetime?.replace('T', ' '),
-                info: eventForm.info.trim(),
-                route_url: eventForm.route_url.trim(),
-                location_url: eventForm.location_url.trim(),
-                location_label: eventForm.location_label.trim(),
-                created_at: new Date().toISOString(),
-                updated_at: new Date().toISOString(),
-                distance: eventForm.distance
-            }
-            const result = await makeEventAct(newEvent);
-
-            setEvents([...events, result])
-            toast.success("Evento creato con successo")
-        } else if (dialogMode === "edit" && editingEvent) {
-
-            const event = events.find(event =>
-                event.id === editingEvent.id
-            );
-
-            const updatedEvent: EventUpdate = {
-                title: eventForm.title.trim(),
-                img: eventForm.img.trim(),
-                datetime: eventForm.datetime.replace('T', ' '),
-                info: eventForm.info.trim(),
-                route_url: eventForm.route_url.trim(),
-                location_url: eventForm.location_url.trim(),
-                location_label: eventForm.location_label.trim(),
-                updated_at: new Date().toISOString(),
-                distance: eventForm.distance,
-                created_at: event?.created_at,
-                id: event?.id,
-            }
-
-            console.log('page', updatedEvent)
-            const eventUpdated = await updateEventAct(updatedEvent);
-
-            setEvents(events.map(event =>
-                event.id === eventUpdated.id
-                    ? eventUpdated
-                    : event
-            ))
-            toast.success("Evento modificato con successo")
-        }
-
-        setDialogMode(null)
-        setEditingEvent(null)
-    }
-
-    const handleDeleteEvent = async (eventId: number, eventTitle: string) => {
-        if (confirm(`Sei sicuro di voler eliminare l'evento "${eventTitle}"?`)) {
-            const result = await deleteEventAct(eventId);
-            if (result.success) {
-                setEvents(events.filter(event => event.id !== eventId))
-                toast.success("Evento eliminato con successo")
-            }
-        }
-    }
-
-    const handleCloseDialog = () => {
-        setDialogMode(null)
-        setEditingEvent(null)
-    }
-
-    // --- Registrations modal handlers ---
-    const openRegistrationsForEvent = (event: EventWithRegs) => {
-        setSelectedEventForRegs(event)
-        setSelectedEventRegistrations(event.registrations ?? [])
-        setOpenRegsDialog(true)
-    }
-
-    const closeRegistrationsDialog = () => {
-        setOpenRegsDialog(false)
-        setSelectedEventForRegs(null)
-        setSelectedEventRegistrations([])
-    }
-
-    const handleDeleteRegistration = async (registrationId: number) => {
-        if (!selectedEventForRegs) return
-        if (!confirm("Sei sicuro di voler rimuovere questa iscrizione?")) return
-
+        setSaving(true);
         try {
-            const res = await deleteRegistrationByIdAct(registrationId)
-            console.log('handleDeleteRegistration', res)
-            if (res.success) {
-                // aggiorno lo stato locale: rimuovo registrazione dalla lista e decremento count
-                const updatedRegs = selectedEventRegistrations.filter(r => r.id !== registrationId)
-                setSelectedEventRegistrations(updatedRegs)
-
-                // aggiorno anche la lista eventi principale
-                setEvents(prev => prev.map(ev => {
-                    if (ev.id === selectedEventForRegs.id) {
-                        const newRegs = (ev.registrations ?? []).filter((r: any) => r.id !== registrationId)
-                        return {
-                            ...ev,
-                            registrations: newRegs,
-                            registrations_count: newRegs.length
-                        }
-                    }
-                    return ev
-                }))
-
-                toast.success("Iscrizione rimossa")
-            } else {
-                toast.error("Errore nella rimozione")
+            if (dialogMode === "create") {
+                const now = new Date().toISOString();
+                const newEvent: EventInsert = {
+                    title: eventForm.title.trim(),
+                    img: eventForm.img.trim(),
+                    datetime: eventForm.datetime.replace("T", " "),
+                    info: eventForm.info.trim(),
+                    route_url: eventForm.route_url.trim(),
+                    location_url: eventForm.location_url.trim(),
+                    location_label: eventForm.location_label.trim(),
+                    created_at: now,
+                    updated_at: now,
+                    distance: eventForm.distance,
+                };
+                const created = await makeEventAct(newEvent);
+                setEvents(prev => [{...created, registrations: [], registrations_count: 0}, ...prev]);
+                toast.success(t("toast.created"));
+            } else if (dialogMode === "edit" && editingEvent) {
+                const current = events.find(e => e.id === editingEvent.id);
+                const updatedEvent: EventUpdate = {
+                    title: eventForm.title.trim(),
+                    img: eventForm.img.trim(),
+                    datetime: eventForm.datetime.replace("T", " "),
+                    info: eventForm.info.trim(),
+                    route_url: eventForm.route_url.trim(),
+                    location_url: eventForm.location_url.trim(),
+                    location_label: eventForm.location_label.trim(),
+                    updated_at: new Date().toISOString(),
+                    distance: eventForm.distance,
+                    created_at: current?.created_at,
+                    id: current?.id,
+                };
+                const updated = await updateEventAct(updatedEvent);
+                setEvents(prev => prev.map(e => (e.id === updated.id ? {...e, ...updated} : e)));
+                toast.success(t("toast.updated"));
             }
-        } catch (err: any) {
-            console.error(err)
-            toast.error("Errore di rete")
+            setDialogMode(null);
+            setEditingEvent(null);
+        } catch (err) {
+            console.error("handleSave", err);
+            toast.error(t("toast.saveError"));
+        } finally {
+            setSaving(false);
         }
-    }
+    };
+
+    const confirmDelete = async () => {
+        if (!deleting) return;
+        setBusy(true);
+        try {
+            const result = await deleteEventAct(deleting.id);
+            if (result.success) {
+                setEvents(prev => prev.filter(e => e.id !== deleting.id));
+                toast.success(t("toast.deleted"));
+            }
+            setDeleting(null);
+        } catch (err) {
+            console.error("deleteEvent", err);
+            toast.error(t("toast.deleteError"));
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    const confirmRemoveRegistration = async () => {
+        if (!removingReg || !regsEvent) return;
+        setBusy(true);
+        try {
+            const res = await deleteRegistrationByIdAct(removingReg.id);
+            if (res.success) {
+                const regs = (regsEvent.registrations ?? []).filter(r => r.id !== removingReg.id);
+                const next = {...regsEvent, registrations: regs, registrations_count: regs.length};
+                setRegsEvent(next);
+                setEvents(prev => prev.map(e => (e.id === next.id ? next : e)));
+                toast.success(t("toast.registrationRemoved"));
+            } else {
+                toast.error(t("toast.registrationError"));
+            }
+            setRemovingReg(null);
+        } catch (err) {
+            console.error(err);
+            toast.error(t("toast.registrationError"));
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    const statusChip = (iso: string) =>
+        isPast(iso) ? <Chip>{t("status.past")}</Chip> : <Chip tone="tertiary">{t("status.upcoming")}</Chip>;
+
+    const regsButton = (event: EventWithRegs) => (
+        <button
+            type="button"
+            onClick={() => setRegsEvent(event)}
+            className="inline-flex min-h-9 items-center gap-1.5 whitespace-nowrap rounded-full bg-primary/10 px-3 text-label-sm text-primary transition hover:bg-primary/20"
+        >
+            <Users className="size-4"/>
+            {t("registrationsCount", {count: regCount(event)})}
+        </button>
+    );
+
+    const rowActions = (event: EventWithRegs) => (
+        <>
+            <IconAction label={t("actions.duplicate")} Icon={Copy} onClick={() => openDuplicate(event)}/>
+            <IconAction label={t("actions.edit")} Icon={Pencil} onClick={() => openEdit(event)}/>
+            <IconAction label={t("actions.delete")} Icon={Trash2} tone="danger" onClick={() => setDeleting(event)}/>
+        </>
+    );
+
+    const previewSrc = eventImage(eventForm.img.trim());
 
     return (
-        <div className="min-h-screen bg-gradient-to-b from-background to-muted/20">
-            {/* Header */}
-            <header className="border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
-                <div className="container mx-auto px-4 py-6">
-                    <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-3">
-                            <div className="h-10 w-10 rounded-lg bg-primary/10 flex items-center justify-center">
-                                <Calendar className="h-5 w-5 text-primary"/>
-                            </div>
-                            <div>
-                                <h1 className="text-2xl sm:text-3xl font-bold">Gestione Eventi</h1>
-                                <p className="text-sm text-muted-foreground">Crea, modifica ed elimina eventi</p>
-                            </div>
-                        </div>
-                        <Button onClick={handleCreateClick} className="gap-2">
-                            <Plus className="h-4 w-4"/>
-                            <span className="hidden sm:inline">Nuovo Evento</span>
-                        </Button>
-                    </div>
-                </div>
-            </header>
+        <div className="flex min-w-0 flex-col gap-5">
+            <AdminHeader
+                title={t("title")}
+                description={t("subtitle")}
+                actions={
+                    <Button onClick={openCreate} className="w-full sm:w-auto">
+                        <Plus/>{t("new")}
+                    </Button>
+                }
+            />
 
-            {/* Main Content */}
-            <main className="container mx-auto px-4 py-8">
-                {/* Stats Cards */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-8">
-                    <Card>
-                        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                            <CardTitle className="text-sm font-medium">Totale Eventi</CardTitle>
-                            <Calendar className="h-4 w-4 text-muted-foreground"/>
-                        </CardHeader>
-                        <CardContent>
-                            <div className="text-2xl font-bold">{events.length}</div>
-                            <p className="text-xs text-muted-foreground">Eventi nel sistema</p>
-                        </CardContent>
-                    </Card>
+            <section aria-label={t("kpiAria")} className="grid grid-cols-3 gap-3 sm:gap-4">
+                <AdminKpi label={t("kpi.total")} value={events.length} Icon={CalendarDays} loading={loading}/>
+                <AdminKpi label={t("kpi.upcoming")} value={upcomingCount} Icon={CalendarClock} tone="tertiary" loading={loading}/>
+                <AdminKpi label={t("kpi.results")} value={filteredEvents.length} Icon={ListFilter} tone="primary" loading={loading}/>
+            </section>
 
-                    <Card>
-                        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                            <CardTitle className="text-sm font-medium">Prossimi Eventi</CardTitle>
-                            <Clock className="h-4 w-4 text-muted-foreground"/>
-                        </CardHeader>
-                        <CardContent>
-                            <div className="text-2xl font-bold">{upcomingEvents.length}</div>
-                            <p className="text-xs text-muted-foreground">Eventi futuri</p>
-                        </CardContent>
-                    </Card>
+            <section aria-label={t("filtersAria")} className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <AdminSearch
+                    value={searchQuery}
+                    onChange={setSearchQuery}
+                    placeholder={t("search")}
+                    clearLabel={tc("clearSearch")}
+                    className="sm:max-w-md"
+                />
+                <Segmented
+                    label={t("filters.label")}
+                    value={status}
+                    onChange={setStatus}
+                    options={[
+                        {value: "all", label: t("filters.all")},
+                        {value: "upcoming", label: t("filters.upcoming")},
+                        {value: "past", label: t("filters.past")},
+                    ]}
+                />
+            </section>
 
-                    <Card className="sm:col-span-2 lg:col-span-1">
-                        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                            <CardTitle className="text-sm font-medium">Risultati Ricerca</CardTitle>
-                            <Search className="h-4 w-4 text-muted-foreground"/>
-                        </CardHeader>
-                        <CardContent>
-                            <div className="text-2xl font-bold">{filteredEvents.length}</div>
-                            <p className="text-xs text-muted-foreground">Eventi trovati</p>
-                        </CardContent>
-                    </Card>
-                </div>
-
-                {/* Search Bar */}
-                <Card className="mb-6">
-                    <CardContent className="pt-6">
-                        <div className="relative">
-                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground"/>
-                            <Input
-                                type="text"
-                                placeholder="Cerca per titolo, luogo o descrizione..."
-                                value={searchQuery}
-                                onChange={(e) => setSearchQuery(e.target.value)}
-                                className="pl-10"
-                            />
-                        </div>
-                    </CardContent>
-                </Card>
-
-                {/* Desktop Table View */}
-                <Card className="hidden md:block">
-                    <CardContent className="p-0">
+            {error ? (
+                <ErrorState
+                    title={t("error.title")}
+                    description={t("error.description")}
+                    action={<Button variant="outline" onClick={load}>{tc("retry")}</Button>}
+                />
+            ) : loading ? (
+                <Surface className="overflow-hidden"><TableSkeleton/></Surface>
+            ) : events.length === 0 ? (
+                <EmptyState
+                    Icon={CalendarPlus}
+                    title={t("empty.title")}
+                    description={t("empty.description")}
+                    action={<Button onClick={openCreate}><Plus/>{t("new")}</Button>}
+                />
+            ) : filteredEvents.length === 0 ? (
+                <EmptyState Icon={ListFilter} title={t("noResults.title")} description={t("noResults.description")}/>
+            ) : (
+                <>
+                    <Surface className="hidden overflow-hidden md:block">
                         <div className="overflow-x-auto">
-                            <Table>
-                                <TableHeader>
-                                    <TableRow>
-                                        <TableHead className="w-[100px]">Immagine</TableHead>
-                                        <TableHead>Titolo</TableHead>
-                                        <TableHead>Data e Ora</TableHead>
-                                        <TableHead>Luogo</TableHead>
-                                        <TableHead>Iscritti</TableHead>
-                                        <TableHead>Stato</TableHead>
-                                        <TableHead className="text-right">Azioni</TableHead>
-                                    </TableRow>
-                                </TableHeader>
-                                <TableBody>
-                                    {filteredEvents.length === 0 ? (
-                                        <TableRow>
-                                            <TableCell colSpan={7} className="text-center py-8 text-muted-foreground">
-                                                Nessun evento trovato
-                                            </TableCell>
-                                        </TableRow>
-                                    ) : (
-                                        filteredEvents.map((event) => (
-                                            <TableRow key={event.id}>
-                                                <TableCell>
-                                                    <img
-                                                        src={event.img}
-                                                        alt={event.title}
-                                                        className="w-16 h-16 object-cover rounded-md"
-                                                    />
-                                                </TableCell>
-                                                <TableCell className="font-medium">{event.title}</TableCell>
-                                                <TableCell className="text-sm">
-                                                    {formatDate(event.datetime)}
-                                                </TableCell>
-                                                <TableCell className="max-w-[200px] truncate">
-                                                    <div className="flex items-center gap-1">
-                                                        <MapPin className="h-3 w-3 flex-shrink-0"/>
-                                                        <span>{event.location_label}</span>
-                                                    </div>
-                                                </TableCell>
-
-                                                {/* Nuova colonna iscritti */}
-                                                <TableCell>
-                                                    <Badge variant="outline">
-                                                        <button
-                                                            className="text-sm font-medium"
-                                                            onClick={() => openRegistrationsForEvent(event)}
-                                                        >
-                                                            {event.registrations_count ?? (event.registrations ? event.registrations.length : 0)}
-                                                        </button>
-                                                    </Badge>
-                                                </TableCell>
-
-                                                <TableCell>
-                                                    {isUpcoming(event.datetime) ? (
-                                                        <Badge
-                                                            className="bg-green-600 hover:bg-green-700">Futuro</Badge>
-                                                    ) : (
-                                                        <Badge variant="outline">Passato</Badge>
-                                                    )}
-                                                </TableCell>
-                                                <TableCell className="text-right">
-                                                    <div className="flex justify-end gap-2">
-                                                        <Button
-                                                            size="sm"
-                                                            variant="ghost"
-                                                            onClick={() => handleCopyClick(event)}
-                                                        >
-                                                            <Copy className="h-4 w-4"/>
-                                                        </Button>
-                                                        <Button
-                                                            size="sm"
-                                                            variant="ghost"
-                                                            onClick={() => handleEditClick(event)}
-                                                        >
-                                                            <Edit className="h-4 w-4"/>
-                                                        </Button>
-                                                        <Button
-                                                            size="sm"
-                                                            variant="ghost"
-                                                            className="text-destructive hover:text-destructive"
-                                                            onClick={() => handleDeleteEvent(event.id, event.title)}
-                                                        >
-                                                            <Trash2 className="h-4 w-4"/>
-                                                        </Button>
-                                                    </div>
-                                                </TableCell>
-                                            </TableRow>
-                                        ))
-                                    )}
-                                </TableBody>
-                            </Table>
-                        </div>
-                    </CardContent>
-                </Card>
-
-                {/* Mobile Card View */}
-                <div className="md:hidden space-y-4">
-                    {filteredEvents.length === 0 ? (
-                        <Card>
-                            <CardContent className="py-8 text-center text-muted-foreground">
-                                Nessun evento trovato
-                            </CardContent>
-                        </Card>
-                    ) : (
-                        filteredEvents.map((event) => (
-                            <Card key={event.id} className="overflow-hidden">
-                                <div className="relative h-32">
-                                    <img
-                                        src={event.img}
-                                        alt={event.title}
-                                        className="w-full h-full object-cover"
-                                    />
-                                    {isUpcoming(event.datetime) && (
-                                        <Badge className="absolute top-2 right-2 bg-green-600 hover:bg-green-700">
-                                            Futuro
-                                        </Badge>
-                                    )}
-                                </div>
-                                <CardContent className="p-4">
-                                    <h3 className="font-semibold text-lg mb-3">{event.title}</h3>
-
-                                    <div className="space-y-2 mb-4">
-                                        <div className="flex items-center gap-2 text-sm">
-                                            <Calendar className="h-4 w-4 text-muted-foreground"/>
-                                            <span>{formatDate(event.datetime)}</span>
-                                        </div>
-                                        <div className="flex items-start gap-2 text-sm">
-                                            <MapPin className="h-4 w-4 text-muted-foreground flex-shrink-0 mt-0.5"/>
-                                            <span className="line-clamp-1">{event.location_label}</span>
-                                        </div>
-                                    </div>
-
-                                    <div className="flex gap-2 mb-2 items-center">
-                                        <div>
-                                            <span className="text-sm font-medium">Iscritti: </span>
-
-                                            <Badge variant="outline">
-                                                <button
-                                                    className="text-sm font-medium"
-                                                    onClick={() => openRegistrationsForEvent(event)}
-                                                >
-                                                    {event.registrations_count ?? (event.registrations ? event.registrations.length : 0)}
-                                                </button>
-                                            </Badge>
-                                        </div>
-                                    </div>
-
-                                    <div className="flex gap-2">
-                                        <Button
-                                            size="sm"
-                                            variant="outline"
-                                            className="flex-1"
-                                            onClick={() => handleCopyClick(event)}
-                                        >
-                                            <Copy className="h-4 w-4 mr-2"/>
-                                            Copia
-                                        </Button>
-                                        <Button
-                                            size="sm"
-                                            variant="outline"
-                                            className="flex-1"
-                                            onClick={() => handleEditClick(event)}
-                                        >
-                                            <Edit className="h-4 w-4 mr-2"/>
-                                            Modifica
-                                        </Button>
-                                        <Button
-                                            size="sm"
-                                            variant="outline"
-                                            className="flex-1 text-destructive hover:text-destructive"
-                                            onClick={() => handleDeleteEvent(event.id, event.title)}
-                                        >
-                                            <Trash2 className="h-4 w-4 mr-2"/>
-                                            Elimina
-                                        </Button>
-                                    </div>
-                                </CardContent>
-                            </Card>
-                        ))
-                    )}
-                </div>
-            </main>
-
-            {/* Create/Edit Event Dialog */}
-            <Dialog open={dialogMode !== null} onOpenChange={(open) => !open && handleCloseDialog()}>
-                <DialogContent className="sm:max-w-[600px] max-h-[90vh] overflow-y-auto">
-                    <DialogHeader>
-                        <DialogTitle>
-                            {dialogMode === "create" ? "Crea Nuovo Evento" : "Modifica Evento"}
-                        </DialogTitle>
-                        <DialogDescription>
-                            {dialogMode === "create"
-                                ? "Compila i campi per creare un nuovo evento."
-                                : "Modifica i dati dell'evento."}
-                        </DialogDescription>
-                    </DialogHeader>
-                    <div className="grid gap-4 py-4">
-                        <div className="grid gap-2">
-                            <Label htmlFor="title">Titolo *</Label>
-                            <Input
-                                id="title"
-                                value={eventForm.title}
-                                onChange={(e) => setEventForm({...eventForm, title: e.target.value})}
-                                placeholder="Es: 5km Run"
-                            />
-                        </div>
-
-                        <div className="grid gap-2">
-                            <Label htmlFor="img">URL Immagine *</Label>
-                            <Input
-                                id="img"
-                                value={eventForm.img}
-                                onChange={(e) => setEventForm({...eventForm, img: e.target.value})}
-                                placeholder="https://..."
-                            />
-                        </div>
-
-                        <div className="grid gap-2">
-                            <Label htmlFor="datetime">Data e Ora *</Label>
-                            <Input
-                                id="datetime"
-                                type="datetime-local"
-                                value={eventForm.datetime}
-                                onChange={(e) => setEventForm({...eventForm, datetime: e.target.value})}
-                            />
-                        </div>
-
-                        <div className="grid gap-2">
-                            <Label htmlFor="distance">Distanza *</Label>
-                            <Input
-                                id="distance"
-                                type="number"
-                                value={eventForm.distance}
-                                onChange={(e) => setEventForm({...eventForm, distance: Number(e.target.value)})}
-                            />
-                        </div>
-
-                        <div className="grid gap-2">
-                            <Label htmlFor="location_label">Luogo *</Label>
-                            <Input
-                                id="location_label"
-                                value={eventForm.location_label}
-                                onChange={(e) => setEventForm({...eventForm, location_label: e.target.value})}
-                                placeholder="Es: Parco Santa Croce - Verona"
-                            />
-                        </div>
-
-                        <div className="grid gap-2">
-                            <Label htmlFor="location_url">URL Google Maps</Label>
-                            <Input
-                                id="location_url"
-                                value={eventForm.location_url}
-                                onChange={(e) => setEventForm({...eventForm, location_url: e.target.value})}
-                                placeholder="https://maps.app.goo.gl/..."
-                            />
-                        </div>
-
-                        <div className="grid gap-2">
-                            <Label htmlFor="route_url">URL Percorso (Garmin)</Label>
-                            <Input
-                                id="route_url"
-                                value={eventForm.route_url}
-                                onChange={(e) => setEventForm({...eventForm, route_url: e.target.value})}
-                                placeholder="https://connect.garmin.com/..."
-                            />
-                        </div>
-
-                        <div className="grid gap-2">
-                            <Label htmlFor="info">Descrizione (Markdown)</Label>
-                            <Textarea
-                                id="info"
-                                value={eventForm.info}
-                                onChange={(e) => setEventForm({...eventForm, info: e.target.value})}
-                                placeholder="**VRunners:** Descrizione dell'evento..."
-                                rows={6}
-                                className="font-mono text-sm"
-                            />
-                        </div>
-                    </div>
-                    <DialogFooter>
-                        <Button variant="outline" onClick={handleCloseDialog}>
-                            Annulla
-                        </Button>
-                        <Button onClick={handleSave}>
-                            {dialogMode === "create" ? "Crea Evento" : "Salva Modifiche"}
-                        </Button>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
-
-            {/* Registrations Dialog */}
-            <Dialog open={openRegsDialog} onOpenChange={(open) => !open && closeRegistrationsDialog()}>
-                <DialogContent className="sm:max-w-[800px] max-h-[90vh] overflow-y-auto">
-                    <DialogHeader>
-                        <DialogTitle>
-                            {selectedEventForRegs ? `Iscritti: ${selectedEventForRegs.title}` : "Iscritti"}
-                        </DialogTitle>
-                        <DialogDescription>
-                            Lista degli utenti iscritti.
-                        </DialogDescription>
-                    </DialogHeader>
-
-                    <div className="py-4">
-                        {selectedEventRegistrations.length === 0 ? (
-                            <div className="text-center py-8 text-muted-foreground">Nessuna iscrizione</div>
-                        ) : (
-                            <div className="space-y-3">
-                                {selectedEventRegistrations.map((reg) => (
-                                    <Card key={reg.id}>
-                                        <CardContent className="flex items-center justify-between gap-4">
-                                            <div className="flex items-center gap-4">
-                                                {reg.psn_data?.img_base64 ? (
-                                                    <img
-                                                        src={`data:image/png;base64,${reg.psn_data.img_base64}`}
-                                                        alt={`${reg.psn_data.name} ${reg.psn_data.surname}`}
-                                                        className="w-12 h-12 rounded-full object-cover"
-                                                    />
-                                                ) : (
-                                                    <div
-                                                        className="w-12 h-12 rounded-full bg-muted-foreground/30 flex items-center justify-center">
-                                                        <span className="text-sm font-medium">
-                                                            {reg.psn_data ? reg.psn_data.name?.[0] ?? "?" : "?"}
-                                                        </span>
-                                                    </div>
-                                                )}
-
-                                                <div>
-                                                    <div className="font-medium">
-                                                        {reg.psn_data?.name} {reg.psn_data?.surname}
-                                                    </div>
-                                                    <div className="text-xs text-muted-foreground">
-                                                        {reg.psn_data?.email}
-                                                    </div>
-                                                    <div className="text-xs text-muted-foreground">
-                                                        ID: {reg.psn_data?.id}
-                                                    </div>
-                                                    {reg.created_at && (
-                                                        <div className="text-xs text-muted-foreground">
-                                                            Iscritto il: {formatDate(reg.created_at)}
-                                                        </div>
-                                                    )}
+                            <table className="w-full border-collapse text-left">
+                                <thead>
+                                <tr className="border-b border-outline-variant bg-surface-container-low">
+                                    <th className={thClass}>{t("table.event")}</th>
+                                    <th className={thClass}>{t("table.datetime")}</th>
+                                    <th className={thClass}>{t("table.location")}</th>
+                                    <th className={thClass}>{t("table.registrations")}</th>
+                                    <th className={thClass}>{t("table.status")}</th>
+                                    <th className={`${thClass} text-right`}>{t("table.actions")}</th>
+                                </tr>
+                                </thead>
+                                <tbody className="divide-y divide-outline-variant text-body-sm text-on-surface">
+                                {filteredEvents.map(event => (
+                                    <tr key={event.id} className="transition-colors hover:bg-surface-container-low">
+                                        <td className={tdClass}>
+                                            <div className="flex min-w-0 items-center gap-3">
+                                                <Thumb event={event} className="size-12 rounded-md"/>
+                                                <div className="min-w-0">
+                                                    <p className="line-clamp-2 font-semibold text-on-surface">{event.title}</p>
+                                                    <p className="font-mono text-mono-sm text-on-surface-variant">{t("km", {km: event.distance})}</p>
                                                 </div>
                                             </div>
-
-                                            <div className="flex items-center gap-2">
-                                                <Button
-                                                    size="sm"
-                                                    variant="destructive"
-                                                    onClick={() => handleDeleteRegistration(reg.id)}
-                                                >
-                                                    Rimuovi
-                                                </Button>
-                                            </div>
-                                        </CardContent>
-                                    </Card>
+                                        </td>
+                                        <td className={`${tdClass} whitespace-nowrap`}>
+                                            <p>{fmtDate(event.datetime)}</p>
+                                            <p className="font-mono text-mono-sm text-on-surface-variant">{fmtTime(event.datetime)}</p>
+                                        </td>
+                                        <td className={`${tdClass} max-w-[220px]`}>
+                                            <span className="flex items-center gap-1.5 text-on-surface-variant">
+                                                <MapPin className="size-4 shrink-0"/>
+                                                <span className="truncate">{event.location_label}</span>
+                                            </span>
+                                        </td>
+                                        <td className={tdClass}>{regsButton(event)}</td>
+                                        <td className={tdClass}>{statusChip(event.datetime)}</td>
+                                        <td className={tdClass}>
+                                            <div className="flex justify-end">{rowActions(event)}</div>
+                                        </td>
+                                    </tr>
                                 ))}
-                            </div>
-                        )}
-                    </div>
+                                </tbody>
+                            </table>
+                        </div>
+                    </Surface>
 
-                    <DialogFooter>
-                        <Button variant="outline" onClick={closeRegistrationsDialog}>Chiudi</Button>
+                    <ul className="flex flex-col gap-3 md:hidden">
+                        {filteredEvents.map(event => (
+                            <li key={event.id}>
+                                <Surface className="overflow-hidden">
+                                    <div className="flex gap-3 p-4">
+                                        <Thumb event={event} className="size-16 rounded-lg"/>
+                                        <div className="min-w-0 flex-1 space-y-1">
+                                            <div className="flex items-start justify-between gap-2">
+                                                <p className="line-clamp-2 font-display text-title-md text-on-surface">{event.title}</p>
+                                                {statusChip(event.datetime)}
+                                            </div>
+                                            <p className="text-body-sm text-on-surface-variant">
+                                                {fmtDateTime(event.datetime)} · <span className="font-mono">{t("km", {km: event.distance})}</span>
+                                            </p>
+                                            <p className="flex items-center gap-1 text-body-sm text-on-surface-variant">
+                                                <MapPin className="size-3.5 shrink-0"/>
+                                                <span className="truncate">{event.location_label}</span>
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <div className="flex items-center justify-between gap-2 border-t border-outline-variant px-2 py-1 pl-4">
+                                        {regsButton(event)}
+                                        <div className="flex">{rowActions(event)}</div>
+                                    </div>
+                                </Surface>
+                            </li>
+                        ))}
+                    </ul>
+                </>
+            )}
+
+            {/* Create / edit */}
+            <Dialog open={dialogMode !== null} onOpenChange={open => !open && closeDialog()}>
+                <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-4xl sm:p-8">
+                    <DialogHeader className="border-b border-outline-variant pb-4">
+                        <DialogTitle className="font-display text-headline-md text-on-surface">
+                            {dialogMode === "edit" ? t("form.editTitle") : t("form.createTitle")}
+                        </DialogTitle>
+                        <DialogDescription>
+                            {dialogMode === "edit" ? t("form.editDescription") : t("form.createDescription")}
+                        </DialogDescription>
+                    </DialogHeader>
+
+                    <form
+                        id="event-form"
+                        className="grid grid-cols-12 gap-5"
+                        onSubmit={e => {
+                            e.preventDefault();
+                            handleSave();
+                        }}
+                    >
+                        <div className="col-span-12 flex flex-col gap-4 md:col-span-7">
+                            <Field label={t("form.title")} htmlFor="ev-title">
+                                <Input id="ev-title" value={eventForm.title} placeholder={t("form.titlePlaceholder")}
+                                       onChange={e => setEventForm({...eventForm, title: e.target.value})}/>
+                            </Field>
+                            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                                <Field label={t("form.datetime")} htmlFor="ev-datetime">
+                                    <Input id="ev-datetime" type="datetime-local" className="font-mono text-mono-sm"
+                                           value={eventForm.datetime}
+                                           onChange={e => setEventForm({...eventForm, datetime: e.target.value})}/>
+                                </Field>
+                                <Field label={t("form.distance")} htmlFor="ev-distance">
+                                    <Input id="ev-distance" type="number" min={0} step="0.1" className="font-mono text-mono-sm"
+                                           value={eventForm.distance}
+                                           onChange={e => setEventForm({...eventForm, distance: Number(e.target.value)})}/>
+                                </Field>
+                            </div>
+                            <Field label={t("form.location")} htmlFor="ev-place">
+                                <Input id="ev-place" value={eventForm.location_label} placeholder={t("form.locationPlaceholder")}
+                                       onChange={e => setEventForm({...eventForm, location_label: e.target.value})}/>
+                            </Field>
+                            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                                <Field label={t("form.maps")} htmlFor="ev-maps">
+                                    <Input id="ev-maps" type="url" inputMode="url" className="font-mono text-mono-sm"
+                                           placeholder="https://maps.app.goo.gl/…" value={eventForm.location_url}
+                                           onChange={e => setEventForm({...eventForm, location_url: e.target.value})}/>
+                                </Field>
+                                <Field label={t("form.route")} htmlFor="ev-route">
+                                    <Input id="ev-route" type="url" inputMode="url" className="font-mono text-mono-sm"
+                                           placeholder="https://connect.garmin.com/…" value={eventForm.route_url}
+                                           onChange={e => setEventForm({...eventForm, route_url: e.target.value})}/>
+                                </Field>
+                            </div>
+                            <Field label={t("form.image")} htmlFor="ev-image" hint={t("form.imageHint")}>
+                                <Input id="ev-image" className="font-mono text-mono-sm" placeholder="https://…"
+                                       value={eventForm.img}
+                                       onChange={e => setEventForm({...eventForm, img: e.target.value})}/>
+                            </Field>
+                            <Field label={t("form.description")} htmlFor="ev-md" hint={t("form.descriptionHint")}>
+                                <Textarea id="ev-md" rows={7} className="max-h-80 font-mono text-mono-sm"
+                                          placeholder={t("form.descriptionPlaceholder")} value={eventForm.info}
+                                          onChange={e => setEventForm({...eventForm, info: e.target.value})}/>
+                            </Field>
+                        </div>
+
+                        <div className="col-span-12 flex flex-col gap-4 md:col-span-5">
+                            <div className="flex flex-col gap-1.5">
+                                <span className="text-label-sm text-on-surface-variant">{t("form.coverPreview")}</span>
+                                <div className="relative aspect-video overflow-hidden rounded-lg border border-outline-variant bg-surface-container">
+                                    <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-body-sm text-on-surface-variant">
+                                        <ImageOff className="size-6"/>{t("form.noCover")}
+                                    </div>
+                                    {previewSrc && <SafeImg key={previewSrc} src={previewSrc} alt="" className="relative size-full object-cover"/>}
+                                </div>
+                            </div>
+                            <div className="flex min-h-0 flex-1 flex-col gap-1.5">
+                                <span className="text-label-sm text-on-surface-variant">{t("form.markdownPreview")}</span>
+                                <div className="markdown-content max-h-72 min-h-32 flex-1 overflow-y-auto rounded-lg border border-outline-variant bg-surface-container-low p-4 text-body-sm text-on-surface-variant">
+                                    {eventForm.info.trim()
+                                        ? <ReactMarkdown remarkPlugins={[remarkGfm]}>{eventForm.info}</ReactMarkdown>
+                                        : <p className="italic">{t("form.noDescription")}</p>}
+                                </div>
+                            </div>
+                        </div>
+                    </form>
+
+                    <DialogFooter className="border-t border-outline-variant pt-4">
+                        <Button variant="outline" onClick={closeDialog} disabled={saving}>{tc("cancel")}</Button>
+                        <Button type="submit" form="event-form" disabled={saving}>
+                            {saving ? tc("saving") : dialogMode === "edit" ? tc("saveChanges") : t("form.create")}
+                        </Button>
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
+
+            {/* Registrations */}
+            <Dialog open={!!regsEvent} onOpenChange={open => !open && setRegsEvent(null)}>
+                <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+                    <DialogHeader className="pr-8">
+                        <DialogTitle className="font-display text-headline-md text-on-surface">{t("regs.title")}</DialogTitle>
+                        <DialogDescription>
+                            {regsEvent && `${regsEvent.title} · ${fmtDateTime(regsEvent.datetime)} · ${t("registrationsCount", {count: regCount(regsEvent)})}`}
+                        </DialogDescription>
+                    </DialogHeader>
+                    {regsEvent && ((regsEvent.registrations ?? []).length === 0 ? (
+                        <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed border-outline-variant px-4 py-10 text-center text-body-md text-on-surface-variant">
+                            <Users className="size-8 text-outline"/>{t("regs.empty")}
+                        </div>
+                    ) : (
+                        <ul className="divide-y divide-outline-variant rounded-lg border border-outline-variant">
+                            {(regsEvent.registrations ?? []).map(reg => (
+                                <li key={reg.id} className="flex items-center gap-3 px-3 py-3 sm:px-4">
+                                    <Avatar name={reg.psn_data?.name} surname={reg.psn_data?.surname} src={reg.psn_data?.img_base64} size={40}/>
+                                    <div className="min-w-0 flex-1">
+                                        <p className="truncate text-body-md font-semibold text-on-surface">
+                                            {reg.psn_data ? `${reg.psn_data.name} ${reg.psn_data.surname}` : reg.id_user}
+                                        </p>
+                                        <p className="truncate text-body-sm text-on-surface-variant">{reg.psn_data?.email}</p>
+                                        {reg.created_at && (
+                                            <p className="text-body-sm text-on-surface-variant">{t("regs.registeredOn", {date: fmtDateTime(reg.created_at)})}</p>
+                                        )}
+                                    </div>
+                                    <IconAction label={t("regs.remove")} Icon={UserMinus} tone="danger" onClick={() => setRemovingReg(reg)}/>
+                                </li>
+                            ))}
+                        </ul>
+                    ))}
+                    <DialogFooter>
+                        <Button variant="outline" onClick={() => setRegsEvent(null)}>{tc("close")}</Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            <ConfirmDialog
+                open={!!deleting}
+                onOpenChange={open => !open && !busy && setDeleting(null)}
+                Icon={Trash2}
+                title={t("delete.title")}
+                description={deleting ? t("delete.description", {title: deleting.title}) : undefined}
+                confirmLabel={t("delete.confirm")}
+                cancelLabel={tc("cancel")}
+                onConfirm={confirmDelete}
+                busy={busy}
+            />
+
+            <ConfirmDialog
+                open={!!removingReg}
+                onOpenChange={open => !open && !busy && setRemovingReg(null)}
+                Icon={UserMinus}
+                title={t("regs.removeTitle")}
+                description={removingReg?.psn_data ? t("regs.removeDescription", {name: `${removingReg.psn_data.name} ${removingReg.psn_data.surname}`}) : undefined}
+                confirmLabel={t("regs.remove")}
+                cancelLabel={tc("cancel")}
+                onConfirm={confirmRemoveRegistration}
+                busy={busy}
+            />
         </div>
-    )
+    );
 }

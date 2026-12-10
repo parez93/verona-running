@@ -16,12 +16,12 @@ const PreferenceManagement = () => {
 
     return (
         <div className="pb-[25px]">
-            <h2 className="text-[17px] text-[#262626] font-bold mb-4">
+            <h2 className="text-headline-sm text-on-surface mb-4">
                 {t("title")}
             </h2>
             <p className="mb-4">{t("paragraph1")}</p>
 
-            <h3 className="text-[13px] text-[#262626] font-bold mb-2">
+            <h3 className="text-body-md text-on-surface font-bold mb-2">
                 {t("subsection1.title")}
             </h3>
             <p className="mb-4">{t("subsection1.intro")}</p>
@@ -38,7 +38,7 @@ const PreferenceManagement = () => {
             <ul className="list-disc ml-5 mb-4">
                 {browserLinks.map((link) => (
                     <li key={link.name} className="mb-2">
-                        <a href={link.href} className="text-link underline" target="_blank" rel="noopener noreferrer">
+                        <a href={link.href} className="text-primary underline" target="_blank" rel="noopener noreferrer">
                             {link.name}
                         </a>
                     </li>
@@ -47,7 +47,7 @@ const PreferenceManagement = () => {
 
             <p className="mb-4">{t("paragraph2")}</p>
 
-            <h3 className="text-[13px] text-[#262626] font-bold mb-2">
+            <h3 className="text-body-md text-on-surface font-bold mb-2">
                 {t("subsection2.title")}
             </h3>
             <p className="mb-4">{t("subsection2.text")}</p>

@@ -1,144 +1,117 @@
-import React, { ReactNode } from 'react'
+import {ReactNode} from "react";
+import Link from "next/link";
+import {getLocale, getTranslations} from "next-intl/server";
+import {ArrowLeft, Award, CalendarCheck, Sparkles} from "lucide-react";
+import {cn} from "@/lib/utils";
+import {ROUTES} from "@/lib/kRoutes";
+import {GradientStrip} from "@/components/vr/primitives";
+import {BrandMark} from "@/components/vr/public/BrandMark";
 
 interface AuthLayoutProps {
-    children: ReactNode
+    children: ReactNode;
+    /** Highlights the matching tab; omit to hide the sign in / sign up switcher (e.g. password recovery). */
+    active?: "signin" | "signup";
+    title: ReactNode;
+    subtitle?: ReactNode;
 }
 
-export default function AuthLayout({ children }: AuthLayoutProps) {
+export default async function AuthLayout({children, active, title, subtitle}: AuthLayoutProps) {
+    const locale = await getLocale();
+    const t = await getTranslations("uiPublic.auth");
+    const href = (path: string) => `/${locale}${path === "/" ? "" : path}`;
+
+    const points = [
+        {Icon: CalendarCheck, label: t("panelPoint1")},
+        {Icon: Sparkles, label: t("panelPoint2")},
+        {Icon: Award, label: t("panelPoint3")},
+    ];
+
     return (
-        <div className="min-h-screen flex">
-            {/* Left Column - Form Area */}
-            <div className="flex-1 flex items-center justify-center p-4 bg-white lg:p-8">
-                <div className="w-full max-w-md space-y-6">
-                    {children}
+        <div className="grid min-h-dvh bg-surface lg:grid-cols-12">
+            <aside className="relative hidden overflow-hidden bg-scrim p-10 text-white lg:col-span-5 lg:flex lg:flex-col lg:justify-between xl:p-12">
+                <div aria-hidden className="pointer-events-none absolute inset-0">
+                    <div className="absolute -left-24 -top-24 size-[28rem] rounded-full bg-brand-violet/45 blur-3xl"/>
+                    <div className="absolute -bottom-32 -right-20 size-[26rem] rounded-full bg-brand-coral/30 blur-3xl"/>
+                    <svg className="absolute inset-0 h-full w-full opacity-30" viewBox="0 0 400 800" preserveAspectRatio="none" fill="none">
+                        <path d="M-20 650 C 80 560, 40 470, 150 430 S 320 380, 260 260 S 200 90, 420 40" stroke="url(#vr-route)" strokeWidth="3" strokeLinecap="round" strokeDasharray="2 10"/>
+                        <defs>
+                            <linearGradient id="vr-route" x1="0" y1="1" x2="1" y2="0">
+                                <stop offset="0" stopColor="var(--brand-coral)"/>
+                                <stop offset="1" stopColor="var(--brand-violet)"/>
+                            </linearGradient>
+                        </defs>
+                    </svg>
                 </div>
 
-            </div>
+                <Link href={href(ROUTES.home())} className="relative z-10 inline-flex min-h-11 items-center self-start rounded-md focus-visible:outline-2 focus-visible:outline-white">
+                    <BrandMark inverted/>
+                </Link>
 
-            {/* Right Column - Branding/Promotional Content */}
-            <div className="hidden lg:flex lg:flex-1 lg:items-center lg:justify-center p-8 relative overflow-hidden" style={{ backgroundColor: 'var(--color-dark-background)' }}>
-                {/* Background Pattern/Decoration */}
-                <div className="absolute inset-0 opacity-10">
-                    <div className="absolute top-10 left-10 w-32 h-32 rounded-full border border-white/20"></div>
-                    <div className="absolute bottom-20 right-20 w-24 h-24 rounded-full border border-white/20"></div>
-                    <div className="absolute top-1/2 right-10 w-16 h-16 rounded-full border border-white/20"></div>
-                    <div className="absolute bottom-10 left-1/3 w-12 h-12 rounded-full border border-white/20"></div>
+                <div className="relative z-10 flex max-w-md flex-col gap-5">
+                    <span className="inline-flex self-start rounded-full bg-white/12 px-3 py-1 text-label-sm text-white ring-1 ring-white/20 backdrop-blur">
+                        {t("panelBadge")}
+                    </span>
+                    <h2 className="font-display text-headline-lg text-balance xl:text-display-sm">{t("panelTitle")}</h2>
+                    <p className="text-body-md text-pretty text-white/75">{t("panelText")}</p>
+                    <ul className="mt-2 flex flex-col gap-3">
+                        {points.map(({Icon, label}) => (
+                            <li key={label} className="flex items-center gap-3 text-body-sm text-white/90">
+                                <span className="grid size-9 place-items-center rounded-full bg-white/10 ring-1 ring-white/15">
+                                    <Icon className="size-4"/>
+                                </span>
+                                {label}
+                            </li>
+                        ))}
+                    </ul>
                 </div>
+            </aside>
 
-                {/* Main Content */}
-                <div className="relative z-10 space-y-8 max-w-lg">
-                    {/* Logo/Brand */}
-                    <div className="space-y-4">
-{/*                        <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl" style={{ backgroundColor: 'var(--color-dark-accent)' }}>
-                            <svg
-                                className="w-8 h-8 text-white"
-                                fill="currentColor"
-                                viewBox="0 0 24 24"
-                                aria-hidden="true"
-                            >
-                                <path d="M3 3h18v18H3V3zm2 2v14h14V5H5zm2 2h10v2H7V7zm0 4h10v2H7v-2zm0 4h6v2H7v-2z"/>
-                            </svg>
-                        </div>*/}
-                        <h1
-                            className="text-5xl font-bold tracking-tight"
-                            style={{ color: 'var(--color-dark-foreground)', fontFamily: 'var(--font-heading)' }}
+            <main className="flex flex-col items-center px-4 py-6 sm:px-6 lg:col-span-7 lg:justify-center lg:p-10">
+                <div className="flex w-full max-w-[440px] flex-col gap-5">
+                    <div className="flex items-center justify-between">
+                        <Link href={href(ROUTES.home())} className="lg:hidden" aria-label="Verona Running">
+                            <BrandMark/>
+                        </Link>
+                        <Link
+                            href={href(ROUTES.home())}
+                            className="inline-flex min-h-11 items-center gap-1.5 rounded-md text-label-sm text-on-surface-variant transition-colors hover:text-primary"
                         >
-                            Benvenuto in
-                        </h1>
-                        <h1
-                            className="text-5xl font-bold tracking-tight"
-                            style={{ color: 'var(--color-dark-foreground)', fontFamily: 'var(--font-heading)' }}
-                        >
-                            Verona Running
-                        </h1>
+                            <ArrowLeft className="size-4"/>
+                            <span>{t("backToSite")}</span>
+                        </Link>
                     </div>
 
-                    {/* Promotional Content */}
-                    <div className="space-y-6">
-{/*                        <h2
-                            className="text-2xl font-semibold leading-tight"
-                            style={{ color: 'var(--color-dark-foreground)', fontFamily: 'var(--font-heading)' }}
-                        >
-                            Transform Your Data Into Actionable Insights
-                        </h2>*/}
-
-                        <p
-                            className="text-lg leading-relaxed opacity-90"
-                            style={{ color: 'var(--color-text-lighter)', fontFamily: 'var(--font-body)' }}
-                        >
-                            La prima community di Verona con appuntamento settimanale aperta a tutti e adatta ai runners di qualsiasi livello.
-                        </p>
-
-
-                        {/* Feature List */}
-{/*
-                        <div className="space-y-4 text-left">
-                            <div className="flex items-center space-x-3">
-                                <div
-                                    className="flex-shrink-0 w-2 h-2 rounded-full"
-                                    style={{ backgroundColor: 'var(--color-dark-accent)' }}
-                                ></div>
-                                <span
-                                    className="text-sm"
-                                    style={{ color: 'var(--color-text-lighter)', fontFamily: 'var(--font-body)' }}
-                                >
-                  Real-time analytics and reporting
-                </span>
-                            </div>
-                            <div className="flex items-center space-x-3">
-                                <div
-                                    className="flex-shrink-0 w-2 h-2 rounded-full"
-                                    style={{ backgroundColor: 'var(--color-dark-accent)' }}
-                                ></div>
-                                <span
-                                    className="text-sm"
-                                    style={{ color: 'var(--color-text-lighter)', fontFamily: 'var(--font-body)' }}
-                                >
-                  Customizable dashboard templates
-                </span>
-                            </div>
-                            <div className="flex items-center space-x-3">
-                                <div
-                                    className="flex-shrink-0 w-2 h-2 rounded-full"
-                                    style={{ backgroundColor: 'var(--color-dark-accent)' }}
-                                ></div>
-                                <span
-                                    className="text-sm"
-                                    style={{ color: 'var(--color-text-lighter)', fontFamily: 'var(--font-body)' }}
-                                >
-                  Secure data integration
-                </span>
-                            </div>
-                            <div className="flex items-center space-x-3">
-                                <div
-                                    className="flex-shrink-0 w-2 h-2 rounded-full"
-                                    style={{ backgroundColor: 'var(--color-dark-accent)' }}
-                                ></div>
-                                <span
-                                    className="text-sm"
-                                    style={{ color: 'var(--color-text-lighter)', fontFamily: 'var(--font-body)' }}
-                                >
-                  Collaborative team workspaces
-                </span>
-                            </div>
+                    <div className="overflow-hidden rounded-xl border border-outline-variant bg-surface-container-lowest shadow-sm">
+                        <GradientStrip/>
+                        <div className="flex flex-col gap-6 p-5 sm:p-8">
+                            {active && (
+                                <nav aria-label={t("tabsAria")} className="grid grid-cols-2 gap-1 rounded-md border border-outline-variant bg-surface-container p-1">
+                                    {([["signin", ROUTES.signin(), t("tabSignin")], ["signup", ROUTES.signup(), t("tabSignup")]] as const).map(([key, path, label]) => (
+                                        <Link
+                                            key={key}
+                                            href={href(path)}
+                                            aria-current={active === key ? "page" : undefined}
+                                            className={cn(
+                                                "grid min-h-11 place-items-center rounded-sm text-label-lg transition-colors",
+                                                active === key
+                                                    ? "bg-surface-container-lowest text-on-surface shadow-sm"
+                                                    : "text-on-surface-variant hover:text-on-surface",
+                                            )}
+                                        >
+                                            {label}
+                                        </Link>
+                                    ))}
+                                </nav>
+                            )}
+                            <header className="space-y-1.5">
+                                <h1 className="font-display text-headline-md text-balance text-on-surface">{title}</h1>
+                                {subtitle && <p className="text-body-sm text-pretty text-on-surface-variant">{subtitle}</p>}
+                            </header>
+                            {children}
                         </div>
-*/}
                     </div>
-
-                    {/* Call to Action */}
-{/*                    <div className="pt-8">
-                        <p
-                            className="text-sm opacity-75"
-                            style={{ color: 'var(--color-text-lighter)', fontFamily: 'var(--font-body)' }}
-                        >
-                            Trusted by 10,000+ businesses worldwide
-                        </p>
-                    </div>*/}
                 </div>
-
-                {/* Additional Decorative Elements */}
-                <div className="absolute bottom-0 left-0 right-0 h-1 bg-gradient-to-r from-transparent via-purple-500/30 to-transparent"></div>
-            </div>
+            </main>
         </div>
-    )
+    );
 }

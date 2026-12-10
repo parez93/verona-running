@@ -3,9 +3,11 @@ import React, { useState } from "react";
 import { useTranslations } from "next-intl";
 import { useRouter, useParams } from "next/navigation";
 import Link from "next/link";
-import { Eye, EyeOff } from "lucide-react";
 import { toast } from "sonner";
 import { ROUTES } from "@/lib/kRoutes";
+import { cn } from "@/lib/utils";
+import { useLocalePath } from "@/hooks/useLocalePath";
+import { AuthField, AuthSubmit, LegalConsent, PasswordInput, authInputClass } from "@/components/vr/public/AuthFields";
 
 // Action lato client per creare account (può chiamare la tua API /api/auth/signup)
 async function signUpAction(email: string, password: string, surname: string, name: string) {
@@ -30,13 +32,13 @@ async function signUpAction(email: string, password: string, surname: string, na
 
 export default function SignUpForm() {
     const t = useTranslations("auth.signup");
+    const tp = useTranslations("uiPublic.auth");
+    const { href } = useLocalePath();
     const router = useRouter();
     const { locale } = useParams() as { locale: string };
 
     const [formData, setFormData] = useState({ name: "", surname: "", email: "", password: "", confirmPassword: "" });
     const [errors, setErrors] = useState({ name: "", surname: "", email: "", password: "", confirmPassword: "" });
-    const [showPassword, setShowPassword] = useState(false);
-    const [showConfirmPassword, setShowConfirmPassword] = useState(false);
     const [isLoading, setIsLoading] = useState(false);
 
     const validateField = (name: string, value: string) => {
@@ -102,63 +104,78 @@ export default function SignUpForm() {
         }
     };
 
+    type Field = keyof typeof formData;
+    const autoComplete: Record<Field, string> = {
+        name: "given-name",
+        surname: "family-name",
+        email: "email",
+        password: "new-password",
+        confirmPassword: "new-password",
+    };
+
+    const renderField = (field: Field) => {
+        const error = errors[field];
+        const common = {
+            id: field,
+            name: field,
+            value: formData[field],
+            onChange: handleInputChange,
+            placeholder: t(`fields.${field}.placeholder`),
+            autoComplete: autoComplete[field],
+            "aria-invalid": !!error,
+            "aria-describedby": error ? `${field}-error` : undefined,
+        };
+        return (
+            <AuthField key={field} id={field} label={t(`fields.${field}.label`)} error={error}>
+                {field === "password" || field === "confirmPassword" ? (
+                    <PasswordInput {...common} invalid={!!error}/>
+                ) : (
+                    <input {...common} type="text" inputMode={field === "email" ? "email" : undefined} className={authInputClass(!!error)}/>
+                )}
+                {field === "password" && <PasswordStrength value={formData.password}/>}
+            </AuthField>
+        );
+    };
+
     return (
-        <form onSubmit={handleSubmit} className="space-y-6">
-            {["name","surname","email","password","confirmPassword"].map((field) => {
-                const isPassword = field === "password";
-                const isConfirm = field === "confirmPassword";
-                const show = isPassword ? showPassword : isConfirm ? showConfirmPassword : undefined;
-                return (
-                    <div key={field}>
-                        <label className="block text-sm font-medium mb-2">{t(`fields.${field}.label`)}</label>
-                        <div className="relative">
-                            <input
-                                id={field}
-                                name={field}
-                                type={isPassword || isConfirm ? (show ? "text" : "password") : "text"}
-                                value={formData[field as keyof typeof formData]}
-                                onChange={handleInputChange}
-                                placeholder={t(`fields.${field}.placeholder`)}
-                                className={`w-full px-4 py-3 border rounded-lg ${
-                                    errors[field as keyof typeof errors] ? "border-red-500 bg-red-50" : "border-gray-300"
-                                }`}
-                            />
-                            {(isPassword || isConfirm) && (
-                                <button
-                                    type="button"
-                                    onClick={() => isPassword ? setShowPassword(!showPassword) : setShowConfirmPassword(!showConfirmPassword)}
-                                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-700"
-                                    aria-label={show ? t(`fields.${field}.hidePassword`) : t(`fields.${field}.showPassword`)}
-                                >
-                                    {show ? <EyeOff size={20} /> : <Eye size={20} />}
-                                </button>
-                            )}
-                        </div>
-                        {errors[field as keyof typeof errors] && (
-                            <p className="mt-2 text-sm text-red-600">{errors[field as keyof typeof errors]}</p>
-                        )}
-                    </div>
-                );
-            })}
-
-            <div className="text-[12px] text-[#595858] mb-4">
-                <p>
-                    {t("terms_agreement.part1")}
-                    <Link href={ROUTES.termsconditions()}>{t("terms_agreement.terms_of_service")}</Link>
-                    {t("terms_agreement.part2")}
-                    <Link href={ROUTES.privacypolicy()}>{t("terms_agreement.privacy_policy")}</Link>
-                    {t("terms_agreement.part3")}
-                    <Link href={ROUTES.cookiepolicy()}>{t("terms_agreement.cookie_policy")}</Link>.
-                </p>
+        <form onSubmit={handleSubmit} className="flex flex-col gap-5">
+            <div className="grid grid-cols-2 gap-3">
+                {renderField("name")}
+                {renderField("surname")}
             </div>
+            {renderField("email")}
+            {renderField("password")}
+            {renderField("confirmPassword")}
 
-            <button type="submit" disabled={isLoading} className="w-full bg-primary text-white py-3 px-4 rounded-lg flex items-center justify-center">
-                {isLoading ? <div className="animate-spin h-5 w-5 border-b-2 border-white mr-2 rounded-full"></div> : t("buttons.createAccount")}
-            </button>
+            <AuthSubmit loading={isLoading} loadingLabel={t("buttons.creating")}>
+                {tp("signupCta")}
+            </AuthSubmit>
 
-            <p className="text-center mt-2">
-                {t("loginPrompt")} <Link href={ROUTES.signin()} className="text-blue-600 hover:underline">{t("loginLink")}</Link>
+            <p className="text-center text-body-sm text-on-surface-variant">
+                {t("loginPrompt")}{" "}
+                <Link href={href(ROUTES.signin())} className="inline-flex min-h-11 items-center px-1 text-label-sm text-primary hover:underline">
+                    {t("loginLink")}
+                </Link>
             </p>
+
+            <LegalConsent kind="signup"/>
         </form>
+    );
+}
+
+function PasswordStrength({value}: { value: string }) {
+    const tp = useTranslations("uiPublic.auth");
+    const level = value.length === 0 ? 0 : value.length < 8 ? 1 : value.length < 12 ? 2 : 3;
+    const label = [tp("passwordHint"), tp("strengthWeak"), tp("strengthMedium"), tp("strengthStrong")][level];
+    const tone = ["", "bg-error", "bg-brand-coral", "bg-tertiary"][level];
+    return (
+        <div className="flex items-center gap-3 pt-1" aria-live="polite">
+            <div className="grid flex-1 grid-cols-3 gap-1">
+                {[1, 2, 3].map((i) => (
+                    <span key={i} className={cn("h-1.5 rounded-full", i <= level ? tone : "bg-surface-container-highest")}/>
+                ))}
+            </div>
+            <span className="text-label-sm text-on-surface-variant">{label}</span>
+        </div>
     );
 }

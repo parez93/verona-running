@@ -1,20 +1,18 @@
-import * as React from "react";
-import {EventWithRegistration} from "@/types/models/event";
-import EventDetail from "@/components/event/EventDetail";
-import {eventWithRegistrationAct} from "@/app/[locale]/(private)/event/actions";
+import EventDetailView from "@/components/vr/events/EventDetailView";
+import {eventDetailAct} from "@/app/[locale]/(private)/event/actions";
+import {notFound} from "next/navigation";
 
-
-interface EventDetailPageProps {
-    params: { id: string }
-}
-
-export default async function EventDetailPage({params}: EventDetailPageProps) {
+export default async function EventDetailPage({params}: { params: Promise<{ id: string }> }) {
     const {id} = await params;
+    const eventId = Number(id);
+    if (!Number.isFinite(eventId)) notFound();
 
-    const event: EventWithRegistration = await eventWithRegistrationAct(Number(id));
+    let event;
+    try {
+        event = await eventDetailAct(eventId);
+    } catch {
+        notFound();
+    }
 
-    return (
-        <EventDetail event={event}/>
-    );
-
+    return <EventDetailView event={event}/>;
 }

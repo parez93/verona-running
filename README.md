@@ -1,3 +1,20 @@
+## Copertine degli eventi
+
+La raccolta in `public/images/running/` contiene 60 fotografie locali in formato
+WebP, selezionate da Wikimedia Commons fra immagini CC0 o di pubblico dominio.
+Fonti, autori, licenze e trasformazioni sono registrati in
+[`credits.json`](public/images/running/credits.json).
+Le foto sono illustrative: non documentano le uscite del club e non implicano
+affiliazione o approvazione da parte delle persone o organizzazioni raffigurate.
+
+Il campo Immagine (URL) e' facoltativo. Alla creazione di un evento, o quando
+si svuota il campo durante una modifica, il server sceglie una foto casuale e
+salva il suo percorso locale nel campo `img` esistente. Una modifica parziale
+che non include `img` conserva la copertina salvata. Gli eventi precedenti con
+immagine mancante mostrano un fallback stabile basato sull'ID; nessun record
+viene modificato durante la lettura. Gli URL e le immagini personalizzate non
+vengono sostituiti.
+
 my-app/
 ├── app/
 │   ├── (public)/                      # Pagine pubbliche

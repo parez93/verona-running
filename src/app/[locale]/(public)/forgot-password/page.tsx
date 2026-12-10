@@ -37,25 +37,12 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
 export default async function ForgotPasswordPage({ params }: PageProps) {
     const { locale } = await params;
-
-    // Suspense-ready: carichiamo solo le traduzioni necessarie per il form
-    const t = await getTranslations('auth.forgot_password' );
+    setRequestLocale(locale);
+    const t = await getTranslations('uiPublic.auth');
 
     return (
-        <AuthLayout>
-            <div className="space-y-6">
-                <header className="space-y-2">
-                    <h1 className="text-3xl font-bold text-foreground" style={{ fontFamily: 'var(--font-heading)' }}>
-                        {t('title')}
-                    </h1>
-                    <p className="text-muted-foreground" style={{ fontFamily: 'var(--font-body)' }}>
-                        {t('subtitle')}
-                    </p>
-                </header>
-
-                {/* Suspense wrapper per il form lato client */}
-                <ForgotPasswordForm locale={locale} />
-            </div>
+        <AuthLayout title={t('forgotTitle')} subtitle={t('forgotSubtitle')}>
+            <ForgotPasswordForm locale={locale} />
         </AuthLayout>
     );
 }

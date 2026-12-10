@@ -3,6 +3,8 @@ import {createSupabaseServerClient, getSupabaseUser} from '@/lib/supabase/server
 import {Event, EventInsert, EventUpdate, EventWithRegistration} from '@/types/models/event'
 import {Registration} from "@/types/models/registration";
 import {User} from "@/types/models/user";
+import {randomEventCover} from "@/lib/eventCovers";
+import {fillMissingEventImages} from "@/lib/supabase/fillEventImages";
 
 export async function eventList() {
     try {
@@ -10,7 +12,7 @@ export async function eventList() {
         const {data, error} = await supabase.from('evt_data').select('*')
 
         if (error) return {error: error.message}
-        return data as Event[]
+        return await fillMissingEventImages(supabase, data) as Event[]
     } catch (error: any) {
         return {error: error.message}
     }
@@ -23,13 +25,11 @@ export async function makeEvent(newEvent: EventInsert) {
 
         const {data, error} = await supabase
             .from('evt_data')
-            .insert(newEvent)
+            .insert({...newEvent, img: newEvent.img?.trim() || randomEventCover()})
             .select()
             .single()
 
-        if (error) {
-            error: error.message
-        }
+        if (error) return {error: error.message}
         return data as Event
     } catch (error: any) {
         return {error: error.message}
@@ -43,7 +43,12 @@ export async function updateEvent(updatedEvent: EventUpdate) {
 
         const {data, error} = await supabase
             .from('evt_data')
-            .update(updatedEvent)
+            .update({
+                ...updatedEvent,
+                ...(updatedEvent.img !== undefined
+                    ? {img: updatedEvent.img?.trim() || randomEventCover()}
+                    : {}),
+            })
             .eq('id', updatedEvent.id)
             .select()
             .single()
@@ -85,9 +90,10 @@ export async function eventsWithRegistration(
             query = query.gte("datetime", fromDate);
         }
 
-        const {data: events, error: eventError} = await query;
+        const {data: rawEvents, error: eventError} = await query;
 
         if (eventError) throw eventError;
+        const events = await fillMissingEventImages(supabase, rawEvents);
 
         // 3️⃣ Recupero registrazioni per l’utente
         const {data: registrations, error: regError} = await supabase
@@ -121,9 +127,10 @@ export async function eventWithRegistration(
         let query = supabase.from("evt_data").select("*").eq("id", id_event);
         ;
 
-        const {data: events, error: eventError} = await query;
+        const {data: rawEvents, error: eventError} = await query;
 
         if (eventError) throw eventError;
+        const events = await fillMissingEventImages(supabase, rawEvents);
 
         // 3️⃣ Recupero registrazioni per l’utente
         const {data: registrations, error: regError} = await supabase
@@ -162,7 +169,7 @@ export async function eventListWithRegistrations() {
         if (error) return { error: error.message }
 
         // Aggiungo registrations_count per ciascun evento
-        const eventsWithCounts = (data as any[]).map(ev => {
+        const eventsWithCounts = (await fillMissingEventImages(supabase, data) as any[]).map(ev => {
             const regs = ev.evt_registration ?? []
             return {
                 ...ev,
@@ -177,5 +184,65 @@ export async function eventListWithRegistrations() {
         })[]
     } catch (error: any) {
         return {error: error.message}
+    }
+}
+
+export type EventCatalogItem = EventWithRegistration & { registrations_count: number };
+export type EventRegistrant = { id: string; name: string; surname: string; avatar: string | null };
+export type EventDetailData = EventWithRegistration & { registrants: EventRegistrant[]; current_user_id: string | null };
+
+/** All events (past and upcoming) with the current user's registration flag and the registrant count. */
+export async function eventsCatalog(): Promise<EventCatalogItem[] | { error: string }> {
+    try {
+        const supabase = await createSupabaseServerClient();
+        const {data: {user}} = await supabase.auth.getUser();
+        const {data, error} = await supabase
+            .from("evt_data")
+            .select("*, evt_registration(id_user)")
+            .order("datetime", {ascending: true});
+        if (error) throw error;
+
+        return (await fillMissingEventImages(supabase, data ?? [])).map(({evt_registration, ...event}) => {
+            const regs = (evt_registration ?? []) as { id_user: string }[];
+            return {
+                ...event,
+                is_registered: regs.some(r => r.id_user === user?.id),
+                registrations_count: regs.length,
+            };
+        });
+    } catch (error: any) {
+        return {error: error.message};
+    }
+}
+
+/** Single event with its registrants and whether the current user is registered. */
+export async function eventDetail(id_event: number): Promise<EventDetailData | { error: string }> {
+    try {
+        const supabase = await createSupabaseServerClient();
+        const {data: {user}} = await supabase.auth.getUser();
+        const {data, error} = await supabase
+            .from("evt_data")
+            .select("*, evt_registration(id_user, created_at, psn_data(id, name, surname, img_base64))")
+            .eq("id", id_event)
+            .single();
+        if (error) throw error;
+
+        const [filled] = await fillMissingEventImages(supabase, [data]);
+        const {evt_registration, ...event} = filled;
+        type Reg = { id_user: string; psn_data: { id: string; name: string; surname: string; img_base64: string | null } | null };
+        const regs = (evt_registration ?? []) as unknown as Reg[];
+        return {
+            ...event,
+            is_registered: regs.some(r => r.id_user === user?.id),
+            current_user_id: user?.id ?? null,
+            registrants: regs.map(r => ({
+                id: r.id_user,
+                name: r.psn_data?.name ?? "",
+                surname: r.psn_data?.surname ?? "",
+                avatar: r.psn_data?.img_base64 ?? null,
+            })),
+        };
+    } catch (error: any) {
+        return {error: error.message};
     }
 }

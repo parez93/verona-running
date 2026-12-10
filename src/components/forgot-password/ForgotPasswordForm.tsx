@@ -7,8 +7,10 @@ import {zodResolver} from "@hookform/resolvers/zod";
 import {useTranslations} from "next-intl";
 import Link from "next/link";
 import {toast} from "sonner";
-import {Loader2} from "lucide-react";
+import {ArrowLeft, MailCheck} from "lucide-react";
 import {ROUTES} from "@/lib/kRoutes";
+import {useLocalePath} from "@/hooks/useLocalePath";
+import {AuthField, AuthSubmit, authInputClass} from "@/components/vr/public/AuthFields";
 
 interface ForgotPasswordFormProps {
     locale: string;
@@ -24,6 +26,8 @@ type ForgotPasswordFormData = z.infer<ReturnType<typeof forgotSchema>>;
 
 export const ForgotPasswordForm = ({locale}: ForgotPasswordFormProps) => {
     const t = useTranslations("auth.forgot_password");
+    const tp = useTranslations("uiPublic.auth");
+    const {href} = useLocalePath();
     const [isLoading, setIsLoading] = useState(false);
     const [isSuccess, setIsSuccess] = useState(false);
 
@@ -56,73 +60,49 @@ export const ForgotPasswordForm = ({locale}: ForgotPasswordFormProps) => {
 
     if (isSuccess) {
         return (
-            <div className="w-full max-w-md mx-auto space-y-6 text-center">
-                <div className="w-16 h-16 mx-auto bg-green-100 rounded-full flex items-center justify-center">
-                    <svg className="w-8 h-8 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7"/>
-                    </svg>
-                </div>
-                <h1 className="text-2xl font-bold text-[var(--primary-text)] font-[var(--font-heading)]">{t("success.title")}</h1>
-                <p className="text-[var(--secondary-text)] font-[var(--font-body)]">{t("success.description")}</p>
-
+            <div className="flex flex-col items-center gap-3 rounded-xl border border-outline-variant bg-surface-container-low p-6 text-center" role="status">
+                <span className="grid size-12 place-items-center rounded-full bg-tertiary text-on-tertiary">
+                    <MailCheck className="size-6"/>
+                </span>
+                <h2 className="font-display text-headline-sm text-on-surface">{tp("checkEmailTitle")}</h2>
+                <p className="text-body-sm text-pretty text-on-surface-variant">{tp("checkEmailText")}</p>
                 <Link
-                    href={ROUTES.signin()}
-                    className="w-full inline-flex items-center justify-center px-6 py-3 text-sm font-medium rounded-lg bg-[var(--color-secondary)] text-[var(--color-secondary-foreground)] hover:bg-opacity-80 transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)] focus:ring-offset-2"
+                    href={href(ROUTES.signin())}
+                    className="mt-1 inline-flex min-h-11 items-center justify-center rounded-md bg-primary px-6 text-label-lg text-on-primary transition-opacity hover:opacity-95"
                 >
-                    {t('actions.back_to_login')}
+                    {tp("backToSignin")}
                 </Link>
             </div>
         );
     }
 
     return (
-        <form onSubmit={handleSubmit(onSubmit)} className="w-full max-w-md mx-auto space-y-4">
-            <div className="space-y-2">
-                <label htmlFor="email"
-                       className="block text-sm font-medium text-[var(--primary-text)] font-[var(--font-body)]">
-                    {t("fields.email.label")}
-                </label>
+        <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-5">
+            <AuthField id="email" label={t("fields.email.label")} error={errors.email?.message}>
                 <input
                     type="email"
                     id="email"
+                    autoComplete="email"
                     {...register("email")}
-                    placeholder={t('fields.email.placeholder')}
-                    className={`w-full px-4 py-3 border rounded-lg bg-white text-[var(--primary-text)] placeholder-[var(--color-muted-foreground)] transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)] focus:border-transparent ${
-                        errors.email ? 'border-red-500' : 'border-[var(--color-input)]'
-                    }`}
+                    placeholder={t("fields.email.placeholder")}
+                    className={authInputClass(!!errors.email)}
                     disabled={isLoading}
                     aria-invalid={!!errors.email}
                     aria-describedby={errors.email ? "email-error" : undefined}
                 />
-                {errors.email && <p id="email-error"
-                                    className="text-sm text-red-500 font-[var(--font-body)]">{errors.email.message}</p>}
-            </div>
+            </AuthField>
 
+            <AuthSubmit loading={isLoading} loadingLabel={t("actions.sending")} variant="solid">
+                {tp("sendLink")}
+            </AuthSubmit>
 
-            <button
-                type="submit"
-                disabled={isLoading}
-                className="w-full inline-flex items-center justify-center px-6 py-3 text-sm font-medium rounded-lg bg-[var(--color-primary)] text-[var(--color-primary-foreground)] transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)] focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed"
-                aria-label={isLoading ? t('actions.sending') : t('actions.send_reset_email')}
+            <Link
+                href={href(ROUTES.signin())}
+                className="inline-flex min-h-11 items-center justify-center gap-1.5 self-center rounded-md px-2 text-label-sm text-primary hover:underline"
             >
-                {isLoading ? (
-                    <>
-                        <Loader2 className="w-4 h-4 mr-2 animate-spin"/>
-                        {t('actions.sending')}
-                    </>
-                ) : (
-                    t('actions.send_reset_link')
-                )}
-            </button>
-
-            <div className="text-center">
-                <Link
-                    href={ROUTES.signin()}
-                    className="inline-flex items-center justify-center px-6 py-3 text-sm font-medium rounded-lg bg-[var(--color-secondary)] text-[var(--color-secondary-foreground)] hover:bg-opacity-80 transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)] focus:ring-offset-2"
-                >
-                    {t('actions.back_to_login')}
-                </Link>
-            </div>
+                <ArrowLeft className="size-4"/>
+                {tp("backToSignin")}
+            </Link>
         </form>
     );
 };

@@ -1,0 +1,304 @@
+{
+  "common": {
+    "cancel": "Annulla",
+    "close": "Chiudi",
+    "retry": "Riprova",
+    "saving": "Salvataggio…",
+    "saveChanges": "Salva modifiche",
+    "clearSearch": "Cancella ricerca"
+  },
+  "events": {
+    "title": "Gestione eventi",
+    "subtitle": "Crea, modifica e organizza le corse del club.",
+    "new": "Nuovo evento",
+    "kpiAria": "Riepilogo eventi",
+    "filtersAria": "Ricerca e filtri",
+    "kpi": {
+      "total": "Totale eventi",
+      "upcoming": "Prossimi eventi",
+      "results": "Risultati ricerca"
+    },
+    "search": "Cerca per titolo, luogo o descrizione…",
+    "filters": {
+      "label": "Stato evento",
+      "all": "Tutti",
+      "upcoming": "Futuri",
+      "past": "Passati"
+    },
+    "table": {
+      "event": "Evento",
+      "datetime": "Data e ora",
+      "location": "Luogo",
+      "registrations": "Iscritti",
+      "status": "Stato",
+      "actions": "Azioni"
+    },
+    "status": {
+      "upcoming": "Futuro",
+      "past": "Passato"
+    },
+    "km": "{km} km",
+    "registrationsCount": "{count, plural, =0 {Nessun iscritto} one {# iscritto} other {# iscritti}}",
+    "actions": {
+      "duplicate": "Duplica",
+      "edit": "Modifica",
+      "delete": "Elimina"
+    },
+    "empty": {
+      "title": "Nessun evento ancora",
+      "description": "Crea il primo evento e i runner potranno iscriversi subito."
+    },
+    "noResults": {
+      "title": "Nessun evento trovato",
+      "description": "Prova a cambiare la ricerca o il filtro."
+    },
+    "error": {
+      "title": "Impossibile caricare gli eventi",
+      "description": "Controlla la connessione e riprova."
+    },
+    "form": {
+      "createTitle": "Nuovo evento",
+      "editTitle": "Modifica evento",
+      "createDescription": "Compila i campi: titolo, immagine, data e luogo sono obbligatori.",
+      "editDescription": "Aggiorna i dettagli dell'evento.",
+      "title": "Titolo *",
+      "titlePlaceholder": "Es. Alba su Ponte Pietra",
+      "datetime": "Data e ora *",
+      "distance": "Distanza (km) *",
+      "location": "Luogo *",
+      "locationPlaceholder": "Es. Parco Santa Croce, Verona",
+      "maps": "Link Google Maps",
+      "route": "Link percorso Garmin",
+      "image": "Immagine (URL)",
+      "imageHint": "Facoltativa: se lasci vuoto, al salvataggio viene assegnata una foto di corsa casuale dalla raccolta locale.",
+      "description": "Descrizione Markdown",
+      "descriptionHint": "Supporta **grassetto**, elenchi e link.",
+      "descriptionPlaceholder": "**VRunners:** descrizione dell'evento…",
+      "coverPreview": "Anteprima copertina",
+      "noCover": "Nessuna immagine",
+      "markdownPreview": "Anteprima descrizione",
+      "noDescription": "La descrizione apparirà qui.",
+      "create": "Crea evento",
+      "required": "Compila tutti i campi obbligatori"
+    },
+    "regs": {
+      "title": "Iscritti all'evento",
+      "empty": "Ancora nessuna iscrizione.",
+      "registeredOn": "Iscritto il {date}",
+      "remove": "Rimuovi iscrizione",
+      "removeTitle": "Rimuovere questa iscrizione?",
+      "removeDescription": "{name} non sarà più iscritto all'evento."
+    },
+    "delete": {
+      "title": "Eliminare questo evento?",
+      "description": "“{title}” verrà eliminato definitivamente insieme alle sue iscrizioni.",
+      "confirm": "Elimina evento"
+    },
+    "toast": {
+      "created": "Evento creato",
+      "updated": "Evento aggiornato",
+      "deleted": "Evento eliminato",
+      "saveError": "Impossibile salvare l'evento",
+      "deleteError": "Impossibile eliminare l'evento",
+      "registrationRemoved": "Iscrizione rimossa",
+      "registrationError": "Impossibile rimuovere l'iscrizione"
+    }
+  },
+  "users": {
+    "title": "Gestione utenti",
+    "subtitle": "Consulta e aggiorna i profili dei runner del club.",
+    "kpiAria": "Riepilogo utenti",
+    "kpi": {
+      "total": "Totale utenti",
+      "results": "Risultati ricerca",
+      "lastEdit": "Ultima modifica"
+    },
+    "search": "Cerca per nome, cognome, email o ID…",
+    "table": {
+      "user": "Utente",
+      "birth": "Data di nascita",
+      "lastEdit": "Ultima modifica",
+      "id": "ID",
+      "role": "Ruolo",
+      "actions": "Azioni"
+    },
+    "role": {
+      "admin": "Admin",
+      "runner": "Runner"
+    },
+    "notSet": "Non indicata",
+    "copyId": "Copia ID completo",
+    "copyIdAria": "Copia ID {id}",
+    "actions": {
+      "edit": "Modifica",
+      "delete": "Elimina"
+    },
+    "empty": {
+      "title": "Nessun utente registrato",
+      "description": "Gli utenti appariranno qui dopo la registrazione."
+    },
+    "noResults": {
+      "title": "Nessun utente trovato",
+      "description": "Prova con un altro nome, email o ID."
+    },
+    "error": {
+      "title": "Impossibile caricare gli utenti",
+      "description": "Controlla la connessione e riprova."
+    },
+    "form": {
+      "title": "Modifica utente",
+      "name": "Nome *",
+      "surname": "Cognome *",
+      "birth": "Data di nascita",
+      "required": "Nome e cognome sono obbligatori"
+    },
+    "delete": {
+      "title": "Eliminare questo utente?",
+      "description": "{name} verrà rimosso definitivamente dal club.",
+      "confirm": "Elimina utente"
+    },
+    "toast": {
+      "updated": "Utente aggiornato",
+      "deleted": "Utente eliminato",
+      "saveError": "Impossibile salvare l'utente",
+      "deleteError": "Impossibile eliminare l'utente",
+      "idCopied": "ID utente copiato",
+      "copyError": "Impossibile copiare l'ID"
+    }
+  },
+  "notifications": {
+    "title": "Gestione notifiche",
+    "subtitle": "Componi messaggi per i runner e monitora chi li ha letti.",
+    "new": "Nuova notifica",
+    "kpiAria": "Riepilogo notifiche",
+    "kpi": {
+      "total": "Totale notifiche",
+      "unread": "Non lette (pagina)",
+      "filtered": "In questa pagina"
+    },
+    "search": "Cerca titolo o messaggio…",
+    "types": {
+      "event": "Evento",
+      "badge": "Badge",
+      "achievement": "Traguardo",
+      "challenge": "Sfida",
+      "leaderboard": "Classifica",
+      "software": "Novità app"
+    },
+    "filters": {
+      "type": "Filtra per tipo",
+      "status": "Filtra per stato",
+      "user": "Filtra per utente",
+      "allTypes": "Tipo: tutti",
+      "allStatus": "Stato: tutte",
+      "allUsers": "Utente: tutti",
+      "read": "Lette",
+      "unread": "Non lette",
+      "reset": "Resetta filtri",
+      "remove": "Rimuovi filtro {label}"
+    },
+    "sort": {
+      "label": "Ordina per",
+      "date": "Ordina: data",
+      "title": "Ordina: titolo",
+      "type": "Ordina: tipo",
+      "views": "Ordina: visualizzazioni",
+      "status": "Ordina: stato",
+      "asc": "Ordine crescente",
+      "desc": "Ordine decrescente"
+    },
+    "table": {
+      "notification": "Notifica",
+      "type": "Tipo",
+      "date": "Data",
+      "recipients": "Destinatari",
+      "views": "Visualizzazioni",
+      "actions": "Azioni"
+    },
+    "recipients": {
+      "all": "Tutti",
+      "count": "{count, plural, one {# utente} other {# utenti}}"
+    },
+    "viewsAria": "{views} visualizzazioni su {total}, vedi dettaglio",
+    "actions": {
+      "markRead": "Segna come letta",
+      "markUnread": "Segna come non letta",
+      "edit": "Modifica",
+      "delete": "Elimina"
+    },
+    "pagination": {
+      "perPage": "Per pagina",
+      "prev": "Precedente",
+      "next": "Successiva",
+      "page": "Pagina {page} di {total}"
+    },
+    "empty": {
+      "title": "Nessuna notifica inviata",
+      "description": "Componi la prima notifica per avvisare i runner di corse e novità."
+    },
+    "noResults": {
+      "title": "Nessuna notifica trovata",
+      "description": "Nessun risultato con i filtri attuali."
+    },
+    "error": {
+      "title": "Impossibile caricare le notifiche",
+      "description": "Controlla la connessione e riprova."
+    },
+    "form": {
+      "createTitle": "Componi notifica",
+      "editTitle": "Modifica notifica",
+      "createDescription": "La notifica sarà visibile ai destinatari scelti.",
+      "editDescription": "Aggiorna contenuto e destinatari.",
+      "type": "Tipo *",
+      "icon": "Icona (emoji)",
+      "title": "Titolo *",
+      "titlePlaceholder": "Es. Nuova corsa domenica",
+      "message": "Messaggio *",
+      "messagePlaceholder": "Scrivi un messaggio breve e chiaro…",
+      "link": "Link azione",
+      "linkHint": "Facoltativo: percorso interno o URL da aprire al tocco.",
+      "recipients": "Destinatari *",
+      "allRunners": "Tutti i runner ({count})",
+      "selectedRunners": "Utenti selezionati",
+      "searchUser": "Cerca utente…",
+      "selectedCount": "{count, plural, =0 {Nessuno} one {# selezionato} other {# selezionati}}",
+      "noUsers": "Nessun utente trovato",
+      "markRead": "Segna come già letta (lato admin)",
+      "preview": "Anteprima su telefono",
+      "now": "Adesso",
+      "previewTitle": "Titolo della notifica",
+      "previewMessage": "Il messaggio apparirà qui.",
+      "send": "Invia notifica"
+    },
+    "detail": {
+      "title": "Dettaglio visualizzazioni",
+      "description": "Chi ha visto la notifica e chi non ancora.",
+      "assigned": "Destinatari",
+      "views": "Viste",
+      "rate": "Tasso lettura",
+      "seenBy": "Visualizzata da ({count})",
+      "seenAt": "Vista il {date}",
+      "noViews": "Nessuno l'ha ancora vista.",
+      "notSeen": "Non ancora vista ({count})",
+      "notSeenYet": "Non ancora visualizzata",
+      "allSeen": "Tutti i destinatari l'hanno vista 🎉"
+    },
+    "delete": {
+      "title": "Eliminare questa notifica?",
+      "description": "“{title}” verrà rimossa per tutti i destinatari.",
+      "confirm": "Elimina notifica"
+    },
+    "toast": {
+      "created": "Notifica inviata",
+      "updated": "Notifica aggiornata",
+      "deleted": "Notifica eliminata",
+      "saveError": "Impossibile salvare la notifica",
+      "deleteError": "Impossibile eliminare la notifica",
+      "readError": "Impossibile aggiornare lo stato di lettura",
+      "detailError": "Impossibile caricare il dettaglio",
+      "usersError": "Impossibile caricare la lista utenti",
+      "required": "Titolo e messaggio sono obbligatori",
+      "recipientsRequired": "Seleziona almeno un utente o invia a tutti"
+    }
+  }
+}

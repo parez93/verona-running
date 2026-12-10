@@ -1,532 +1,312 @@
-/*@import url('https://fonts.googleapis.com/css2?family=Jost:wght@300;400;500;600;700&display=swap');*/
-/*@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400&display=swap');*/
-
-/*@import "tailwindcss";*/
-/*@import "tw-animate-css";*/
-/*@custom-variant dark (&:is(.dark *));*/
-
-/*@theme {*/
-/*    --color-background: #ffffff;*/
-/*    --color-foreground: #0a0a0a;*/
-
-/*    --color-card: #ffffff;*/
-/*    --color-card-foreground: #0a0a0a;*/
-
-/*    --color-popover: #ffffff;*/
-/*    --color-popover-foreground: #0a0a0a;*/
-
-/*    --color-primary: #6c5ce7; !* Adjusted to match CTA button and link color on dark background *!*/
-/*    --color-primary-foreground: #ffffff; !* Text color for primary buttons *!*/
-
-/*    --color-secondary: #f0f0f8; !* Light background for 'Back to Login' button *!*/
-/*    --color-secondary-foreground: #5c53a6; !* Text color for secondary buttons *!*/
-
-/*    --color-muted: #f5f5f5;*/
-/*    --color-muted-foreground: #737373;*/
-
-/*    --color-accent: #6c5ce7; !* Accent for links and interactive elements *!*/
-/*    --color-accent-foreground: #ffffff;*/
-
-/*    --color-destructive: #ef4444;*/
-/*    --color-destructive-foreground: #fafafa;*/
-
-/*    --color-border: #e5e5e5;*/
-/*    --color-input: #e5e5e5;*/
-/*    --color-ring: #0a0a0a;*/
-
-/*    --color-chart-1: #e67e22;*/
-/*    --color-chart-2: #2d8659;*/
-/*    --color-chart-3: #1e3a5f;*/
-/*    --color-chart-4: #f1c40f;*/
-/*    --color-chart-5: #e74c3c;*/
-
-/*    --color-sidebar: #f7f7f7;*/
-/*    --color-sidebar-foreground: #404040;*/
-/*    --color-sidebar-primary: #1a1a1a;*/
-/*    --color-sidebar-primary-foreground: #fafafa;*/
-/*    --color-sidebar-accent: #f0f0f0;*/
-/*    --color-sidebar-accent-foreground: #1a1a1a;*/
-/*    --color-sidebar-border: #d4d4d8;*/
-/*    --color-sidebar-ring: #3b82f6;*/
-
-/*    --radius-lg: 0.5rem;*/
-/*    --radius-md: calc(0.5rem - 2px);*/
-/*    --radius-sm: calc(0.5rem - 4px);*/
-
-/*    --animate-accordion-down: accordion-down 0.2s ease-out;*/
-/*    --animate-accordion-up: accordion-up 0.2s ease-out;*/
-
-/*    !* Custom colors derived from the reference images *!*/
-/*    --color-dark-background: #12243E; !* Main dark blue background on the right *!*/
-/*    --color-dark-foreground: #ffffff; !* White text on dark background *!*/
-/*    --color-dark-accent: #6c5ce7; !* Purple accent color on dark background *!*/
-/*    --color-dark-accent-hover: #4e40bb; !* Slightly darker purple for hover states *!*/
-/*    --color-text-light: #8e8e8e; !* Lighter text color for descriptions *!*/
-/*    --color-text-lighter: #b0b0b0; !* Even lighter text color for subtle hints *!*/
-
-/*    --font-heading: 'Jost', sans-serif;*/
-/*    --font-body: 'Inter', sans-serif;*/
-
-/*    @keyframes accordion-down {*/
-/*        from {*/
-/*            height: 0;*/
-/*        }*/
-/*        to {*/
-/*            height: var(--radix-accordion-content-height);*/
-/*        }*/
-/*    }*/
-/*    @keyframes accordion-up {*/
-/*        from {*/
-/*            height: var(--radix-accordion-content-height);*/
-/*        }*/
-/*        to {*/
-/*            height: 0;*/
-/*        }*/
-/*    }*/
-/*}*/
-
-/*!**/
-/*  The default border color has changed to `currentColor` in Tailwind CSS v4,*/
-/*  so we've added these compatibility styles to make sure everything still*/
-/*  looks the same as it did with Tailwind CSS v3.*/
-
-/*  If we ever want to remove these styles, we need to add an explicit border*/
-/*  color utility to any element that depends on these defaults.*/
-/**!*/
-/*@layer base {*/
-/*    *,*/
-/*    ::after,*/
-/*    ::before,*/
-/*    ::backdrop,*/
-/*    ::file-selector-button {*/
-/*        border-color: #e5e5e5;*/
-/*    }*/
-/*}*/
-
-/*@layer utilities {*/
-/*    body {*/
-/*        font-family: var(--font-body);*/
-/*    }*/
-
-/*    h1, h2, h3, h4, h5, h6 {*/
-/*        font-family: var(--font-heading);*/
-/*    }*/
-/*}*/
-
-/*@layer base {*/
-/*    :root {*/
-/*        --background: var(--color-background);*/
-/*        --foreground: var(--color-foreground);*/
-/*        --card: var(--color-card);*/
-/*        --card-foreground: var(--color-card-foreground);*/
-/*        --popover: var(--color-popover);*/
-/*        --popover-foreground: var(--color-popover-foreground);*/
-/*        --primary: var(--color-primary);*/
-/*        --primary-foreground: var(--color-primary-foreground);*/
-/*        --secondary: var(--color-secondary);*/
-/*        --secondary-foreground: var(--color-secondary-foreground);*/
-/*        --muted: var(--color-muted);*/
-/*        --muted-foreground: var(--color-text-light);*/
-/*        --accent: var(--color-accent);*/
-/*        --accent-foreground: var(--color-accent-foreground);*/
-/*        --destructive: var(--color-destructive);*/
-/*        --destructive-foreground: var(--color-destructive-foreground);*/
-/*        --border: var(--color-border);*/
-/*        --input: var(--color-border); !* Matches input border color from image *!*/
-/*        --ring: var(--color-primary); !* Focus ring color *!*/
-/*        --chart-1: var(--color-chart-1);*/
-/*        --chart-2: var(--color-chart-2);*/
-/*        --chart-3: var(--color-chart-3);*/
-/*        --chart-4: var(--color-chart-4);*/
-/*        --chart-5: var(--color-chart-5);*/
-/*        --radius: var(--radius-lg);*/
-/*        --sidebar-background: var(--color-sidebar);*/
-/*        --sidebar-foreground: var(--color-sidebar-foreground);*/
-/*        --sidebar-primary: var(--color-sidebar-primary);*/
-/*        --sidebar-primary-foreground: var(--color-sidebar-primary-foreground);*/
-/*        --sidebar-accent: var(--color-sidebar-accent);*/
-/*        --sidebar-accent-foreground: var(--color-sidebar-accent-foreground);*/
-/*        --sidebar-border: var(--color-sidebar-border);*/
-/*        --sidebar-ring: var(--color-sidebar-ring);*/
-
-/*        --primary-text: #0a0a0a; !* Dark text for headings/main content on light background *!*/
-/*        --secondary-text: #4a4a58; !* Sub-heading/descriptive text on light background *!*/
-/*        --link-text: #6c5ce7; !* Link text color *!*/
-/*    }*/
-
-/*    !* No explicit dark mode provided in current reference images, so omitting dark theme tokens for now.*/
-/*       If a dark mode is introduced, these would be populated based on dark mode reference images.*/
-/*    .dark {*/
-/*      --background: ;*/
-/*      --foreground: ;*/
-/*      ...*/
-/*    }*/
-/*    *!*/
-
-/*    * {*/
-/*        @apply border-border;*/
-/*    }*/
-
-/*    body {*/
-/*        @apply bg-background text-foreground;*/
-/*    }*/
-
-/*    !* IMPORTANT & CRITICAL: Always define the container class in this way *!*/
-/*    .container {*/
-/*        margin-inline: auto;*/
-/*        padding-inline: 2rem;*/
-/*    }*/
-
-/*    !* Specific styles derived from analysis of the reference image *!*/
-/*    h1 {*/
-/*        font-family: var(--font-heading);*/
-/*        font-weight: 700; !* Bold for main headings *!*/
-/*        color: var(--primary-text);*/
-/*    }*/
-
-/*    h2 {*/
-/*        font-family: var(--font-heading);*/
-/*        font-weight: 600;*/
-/*        color: var(--primary-text);*/
-/*    }*/
-
-/*    h3 {*/
-/*        font-family: var(--font-heading);*/
-/*        font-weight: 500;*/
-/*        color: var(--primary-text);*/
-/*    }*/
-
-/*    p {*/
-/*        font-family: var(--font-body);*/
-/*        font-weight: 400;*/
-/*        color: var(--secondary-text);*/
-/*    }*/
-
-/*    a {*/
-/*        color: var(--link-text);*/
-/*        text-decoration: none;*/
-/*    }*/
-
-/*    a:hover {*/
-/*        text-decoration: underline;*/
-/*    }*/
-/*}*/
-
-/*!* Hide Next.js error overlay portal *!*/
-/*nextjs-portal {*/
-/*    display: none !important;*/
-/*}*/
-
-
-@import url('https://fonts.googleapis.com/css2?family=Public+Sans:wght@300;400;500;600;700&display=swap');
-
 @import "tailwindcss";
 @import "tw-animate-css";
-@custom-variant dark (&:is(.dark *));
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+  Verona Running design system (Google Stitch "Verona Running Redesign").
+  Every colour is a CSS variable so the light/dark themes swap at runtime.
+*/
+:root {
+    --brand-violet: #8516F4;
+    --brand-coral: #FF6B4A;
+
+    --primary: #6700C3;
+    --on-primary: #FFFFFF;
+    --primary-container: #8516F4;
+    --on-primary-container: #EAD6FF;
+    --coral: #AE3115;
+    --on-coral: #FFFFFF;
+    --coral-container: #FD6A49;
+    --on-coral-container: #640F00;
+    --tertiary: #005539;
+    --on-tertiary: #FFFFFF;
+    --tertiary-container: #00704C;
+    --on-tertiary-container: #6AF7B9;
+    --error: #BF0715;
+    --on-error: #FFFFFF;
+    --error-container: #FFDAD6;
+    --on-error-container: #93000B;
+    --surface: #FEF7FF;
+    --surface-dim: #E0D7E4;
+    --surface-bright: #FEF7FF;
+    --surface-container-lowest: #FFFFFF;
+    --surface-container-low: #FAF0FE;
+    --surface-container: #F4EBF8;
+    --surface-container-high: #EEE5F2;
+    --surface-container-highest: #E8DFEC;
+    --on-surface: #1E1A23;
+    --surface-variant: #EBDEF5;
+    --on-surface-variant: #4C4356;
+    --outline: #7D7387;
+    --outline-variant: #CEC2D9;
+    --inverse-surface: #332F38;
+    --inverse-on-surface: #F7EEFB;
+    --inverse-primary: #D8B9FF;
+    --scrim: #100D15;
+}
+
+.dark {
+    --primary: #D8B9FF;
+    --on-primary: #450086;
+    --primary-container: #8516F4;
+    --on-primary-container: #EAD6FF;
+    --coral: #FFB4A3;
+    --on-coral: #630F00;
+    --coral-container: #8F1B01;
+    --on-coral-container: #FFA08A;
+    --tertiary: #4EDEA3;
+    --on-tertiary: #003824;
+    --tertiary-container: #00704C;
+    --on-tertiary-container: #6AF7B9;
+    --error: #FFB4AB;
+    --on-error: #690005;
+    --error-container: #93000B;
+    --on-error-container: #FFDAD6;
+    --surface: #15121A;
+    --surface-dim: #15121A;
+    --surface-bright: #3C3741;
+    --surface-container-lowest: #100D15;
+    --surface-container-low: #1E1A23;
+    --surface-container: #221E27;
+    --surface-container-high: #2D2832;
+    --surface-container-highest: #38333D;
+    --on-surface: #E8DFEC;
+    --surface-variant: #4C4356;
+    --on-surface-variant: #CEC2D9;
+    --outline: #978DA2;
+    --outline-variant: #4C4356;
+    --inverse-surface: #E8DFEC;
+    --inverse-on-surface: #332F38;
+    --inverse-primary: #810AF1;
+    color-scheme: dark;
+}
+
+@theme inline {
+    /* Stitch tokens */
+    --color-brand-violet: var(--brand-violet);
+    --color-brand-coral: var(--brand-coral);
+    --color-primary: var(--primary);
+    --color-on-primary: var(--on-primary);
+    --color-primary-container: var(--primary-container);
+    --color-on-primary-container: var(--on-primary-container);
+    --color-coral: var(--coral);
+    --color-on-coral: var(--on-coral);
+    --color-coral-container: var(--coral-container);
+    --color-on-coral-container: var(--on-coral-container);
+    --color-tertiary: var(--tertiary);
+    --color-on-tertiary: var(--on-tertiary);
+    --color-tertiary-container: var(--tertiary-container);
+    --color-on-tertiary-container: var(--on-tertiary-container);
+    --color-error: var(--error);
+    --color-on-error: var(--on-error);
+    --color-error-container: var(--error-container);
+    --color-on-error-container: var(--on-error-container);
+    --color-surface: var(--surface);
+    --color-surface-dim: var(--surface-dim);
+    --color-surface-bright: var(--surface-bright);
+    --color-surface-container-lowest: var(--surface-container-lowest);
+    --color-surface-container-low: var(--surface-container-low);
+    --color-surface-container: var(--surface-container);
+    --color-surface-container-high: var(--surface-container-high);
+    --color-surface-container-highest: var(--surface-container-highest);
+    --color-on-surface: var(--on-surface);
+    --color-surface-variant: var(--surface-variant);
+    --color-on-surface-variant: var(--on-surface-variant);
+    --color-outline: var(--outline);
+    --color-outline-variant: var(--outline-variant);
+    --color-inverse-surface: var(--inverse-surface);
+    --color-inverse-on-surface: var(--inverse-on-surface);
+    --color-inverse-primary: var(--inverse-primary);
+    --color-scrim: var(--scrim);
+
+    /* shadcn/ui tokens mapped onto the Stitch palette */
+    --color-background: var(--surface);
+    --color-foreground: var(--on-surface);
+    --color-card: var(--surface-container-lowest);
+    --color-card-foreground: var(--on-surface);
+    --color-popover: var(--surface-container-lowest);
+    --color-popover-foreground: var(--on-surface);
+    --color-primary-foreground: var(--on-primary);
+    --color-secondary: var(--surface-container);
+    --color-secondary-foreground: var(--on-surface);
+    --color-muted: var(--surface-container-low);
+    --color-muted-foreground: var(--on-surface-variant);
+    --color-accent: var(--surface-container-high);
+    --color-accent-foreground: var(--on-surface);
+    --color-destructive: var(--error);
+    --color-destructive-foreground: var(--on-error);
+    --color-border: var(--outline-variant);
+    --color-input: var(--outline-variant);
+    --color-ring: var(--primary);
+    --color-chart-1: var(--primary);
+    --color-chart-2: var(--brand-coral);
+    --color-chart-3: var(--tertiary);
+    --color-chart-4: var(--brand-violet);
+    --color-chart-5: var(--coral);
+    --color-sidebar: var(--surface-container-low);
+    --color-sidebar-foreground: var(--on-surface-variant);
+    --color-sidebar-primary: var(--primary);
+    --color-sidebar-primary-foreground: var(--on-primary);
+    --color-sidebar-accent: var(--surface-container);
+    --color-sidebar-accent-foreground: var(--on-surface);
+    --color-sidebar-border: var(--outline-variant);
+    --color-sidebar-ring: var(--primary);
+
+    /* legacy aliases still referenced by some components */
+    --color-text-light: var(--on-surface-variant);
+    --color-text-dark: var(--on-surface);
+    --color-text-header: var(--on-surface-variant);
+    --color-text-placeholder: var(--outline);
+    --color-link-primary: var(--primary);
+    --color-tab-inactive: var(--outline);
+    --color-tab-active-text: var(--primary);
+    --color-tab-active-bg: var(--surface-container);
+    --color-button-secondary-bg: var(--error-container);
+    --color-button-secondary-text: var(--error);
+    --color-icon-primary: var(--primary);
+    --color-icon-secondary: var(--outline);
+    --color-sidebar-item-active-fill: var(--surface-container);
+    --color-sidebar-item-active-border: var(--primary);
+    --color-border-subtle: var(--outline-variant);
+    --color-input-border: var(--outline-variant);
+    --color-background-offset: var(--surface-container-low);
+
+    --font-sans: var(--font-instrument-sans), "Instrument Sans", system-ui, sans-serif;
+    --font-display: var(--font-wix-madefor), "Wix Madefor Display", system-ui, sans-serif;
+    --font-mono: var(--font-spline-mono), "Spline Sans Mono", ui-monospace, monospace;
+}
 
 @theme {
-    --color-background: #F7F7FD;
-    --color-foreground: #404040;
+    --radius-sm: 8px;
+    --radius-md: 12px;
+    --radius-lg: 16px;
+    --radius-xl: 24px;
+    --radius-2xl: 28px;
 
-    --color-card: #FFFFFF;
-    --color-card-foreground: #404040;
+    --text-display-lg: 48px;
+    --text-display-lg--line-height: 52px;
+    --text-display-lg--letter-spacing: -1px;
+    --text-display-lg--font-weight: 800;
+    --text-display-sm: 32px;
+    --text-display-sm--line-height: 36px;
+    --text-display-sm--letter-spacing: -0.5px;
+    --text-display-sm--font-weight: 800;
+    --text-headline-lg: 36px;
+    --text-headline-lg--line-height: 42px;
+    --text-headline-lg--letter-spacing: -0.5px;
+    --text-headline-lg--font-weight: 700;
+    --text-headline-sm: 24px;
+    --text-headline-sm--line-height: 30px;
+    --text-headline-sm--letter-spacing: -0.25px;
+    --text-headline-sm--font-weight: 700;
+    --text-headline-md: 22px;
+    --text-headline-md--line-height: 28px;
+    --text-headline-md--letter-spacing: -0.2px;
+    --text-headline-md--font-weight: 700;
+    --text-title-md: 18px;
+    --text-title-md--line-height: 24px;
+    --text-title-md--font-weight: 600;
+    --text-body-md: 15px;
+    --text-body-md--line-height: 22px;
+    --text-body-sm: 13px;
+    --text-body-sm--line-height: 18px;
+    --text-label-lg: 15px;
+    --text-label-lg--line-height: 20px;
+    --text-label-lg--letter-spacing: 0.1px;
+    --text-label-lg--font-weight: 600;
+    --text-label-sm: 12px;
+    --text-label-sm--line-height: 16px;
+    --text-label-sm--letter-spacing: 0.3px;
+    --text-label-sm--font-weight: 600;
+    --text-mono-kpi: 28px;
+    --text-mono-kpi--line-height: 32px;
+    --text-mono-kpi--letter-spacing: -0.5px;
+    --text-mono-kpi--font-weight: 700;
+    --text-mono-sm: 13px;
+    --text-mono-sm--line-height: 18px;
+    --text-mono-sm--letter-spacing: 0.2px;
+    --text-mono-sm--font-weight: 600;
 
-    --color-popover: #FFFFFF;
-    --color-popover-foreground: #404040;
-
-    --color-primary: #8516F4;
-    --color-primary-foreground: #FAFAFA;
-
-    --color-secondary: #F0EDFD;
-    --color-secondary-foreground: #404040;
-
-    --color-muted: #F5F5F5;
-    --color-muted-foreground: #737373;
-
-    --color-accent: #F0EDFD;
-    --color-accent-foreground: #8516F4;
-
-    --color-destructive: #FF3B3B;
-    --color-destructive-foreground: #FAFAFA;
-
-    --color-border: #D8DDE1;
-    --color-input: #D8DDE1;
-    --color-ring: #8516F4;
-
-    --color-chart-1: #e67e22;
-    --color-chart-2: #2d8659;
-    --color-chart-3: #1e3a5f;
-    --color-chart-4: #f1c40f;
-    --color-chart-5: #e74c3c;
-
-    --color-sidebar: #FFFFFF;
-    --color-sidebar-foreground: #404040;
-    --color-sidebar-primary: #8516F4;
-    --color-sidebar-primary-foreground: #FAFAFA;
-    --color-sidebar-accent: #F0EDFD;
-    --color-sidebar-accent-foreground: #8516F4;
-    --color-sidebar-border: #D8DDE1;
-    --color-sidebar-ring: #8516F4;
-
-    --radius-lg: 0.5rem;
-    --radius-md: calc(0.5rem - 2px);
-    --radius-sm: calc(0.5rem - 4px);
+    --ease-enter: cubic-bezier(0.2, 0, 0, 1);
+    --ease-exit: cubic-bezier(0.3, 0, 1, 1);
 
     --animate-accordion-down: accordion-down 0.2s ease-out;
     --animate-accordion-up: accordion-up 0.2s ease-out;
+    --animate-surface-enter: surface-enter 240ms cubic-bezier(0.2, 0, 0, 1) both;
+    --animate-pop: pop 480ms cubic-bezier(0.2, 0, 0, 1) both;
+    --animate-confetti: confetti 2.4s ease-in-out infinite;
 
     @keyframes accordion-down {
-        from {
-            height: 0;
-        }
-        to {
-            height: var(--radix-accordion-content-height);
-        }
+        from { height: 0; }
+        to { height: var(--radix-accordion-content-height); }
     }
     @keyframes accordion-up {
-        from {
-            height: var(--radix-accordion-content-height);
-        }
-        to {
-            height: 0;
-        }
+        from { height: var(--radix-accordion-content-height); }
+        to { height: 0; }
     }
-
-    --font-sans: 'Public Sans', sans-serif;
-
-    --color-text-light: #7E7E7E;
-    --color-text-dark: #2B2E33;
-    --color-text-header: #818D9B;
-    --color-text-placeholder: #AEB3BB;
-
-    --color-link-primary: #752DD8;
-
-    --color-tab-inactive: #A0AEC0;
-    --color-tab-active-text: #851BFF;
-    --color-tab-active-bg: #F0EDFD;
-
-    --color-button-secondary-bg: #FFEBEE;
-    --color-button-secondary-text: #FF3B3B;
-
-    --color-icon-primary: #8516F4;
-    --color-icon-secondary: #BFC8D2;
-
-    --color-sidebar-item-active-fill: #F0EFFD;
-    --color-sidebar-item-active-border: #8516F4;
-
-    --color-border-subtle: #ECECEC;
-    --color-input-border: #D8DDE1;
-
-    --color-background-offset: #F6F8FC;
+    @keyframes surface-enter {
+        from { opacity: 0; transform: translateY(8px); }
+        to { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes pop {
+        0% { opacity: 0; transform: scale(0.6); }
+        60% { opacity: 1; transform: scale(1.08); }
+        100% { opacity: 1; transform: scale(1); }
+    }
+    @keyframes confetti {
+        0%, 100% { transform: translateY(0) rotate(0deg); }
+        50% { transform: translateY(-10px) rotate(25deg); }
+    }
 }
 
-/*
-  The default border color has changed to `currentColor` in Tailwind CSS v4,
-  so we've added these compatibility styles to make sure everything still
-  looks the same as it did with Tailwind CSS v3.
-
-  If we ever want to remove these styles, we need to add an explicit border
-  color utility to any element that depends on these defaults.
-*/
 @layer base {
     *,
     ::after,
     ::before,
     ::backdrop,
     ::file-selector-button {
-        border-color: var(--color-border);
-    }
-}
-
-@layer utilities {
-    body {
-        font-family: var(--font-sans);
-    }
-}
-
-@layer base {
-    :root {
-        --background: var(--color-background);
-        --foreground: var(--color-foreground);
-        --card: var(--color-card);
-        --card-foreground: var(--color-card-foreground);
-        --popover: var(--color-popover);
-        --popover-foreground: var(--color-popover-foreground);
-        --primary: var(--color-primary);
-        --primary-foreground: var(--color-primary-foreground);
-        --secondary: var(--color-secondary);
-        --secondary-foreground: var(--color-secondary-foreground);
-        --muted: var(--color-muted);
-        --muted-foreground: var(--color-muted-foreground);
-        --accent: var(--color-accent);
-        --accent-foreground: var(--color-accent-foreground);
-        --destructive: var(--color-destructive);
-        --destructive-foreground: var(--color-destructive-foreground);
-        --border: var(--color-border);
-        --input: var(--color-input);
-        --ring: var(--color-ring);
-        --chart-1: var(--color-chart-1);
-        --chart-2: var(--color-chart-2);
-        --chart-3: var(--color-chart-3);
-        --chart-4: var(--color-chart-4);
-        --chart-5: var(--color-chart-5);
-        --radius: var(--radius-lg);
-        --sidebar-background: var(--color-sidebar);
-        --sidebar-foreground: var(--color-sidebar-foreground);
-        --sidebar-primary: var(--color-sidebar-primary);
-        --sidebar-primary-foreground: var(--color-sidebar-primary-foreground);
-        --sidebar-accent: var(--color-sidebar-accent);
-        --sidebar-accent-foreground: var(--color-sidebar-accent-foreground);
-        --sidebar-border: var(--color-sidebar-border);
-        --sidebar-ring: var(--color-sidebar-ring);
+        border-color: var(--outline-variant);
     }
 
-    .dark {
-        --background: #0A0A0A;
-        --foreground: #FAFAFA;
-        --card: #0A0A0A;
-        --card-foreground: #FAFAFA;
-        --popover: #0A0A0A;
-        --popover-foreground: #FAFAFA;
-        --primary: #FAFAFA;
-        --primary-foreground: #171717;
-        --secondary: #262626;
-        --secondary-foreground: #FAFAFA;
-        --muted: #262626;
-        --muted-foreground: #A3A3A3;
-        --accent: #262626;
-        --accent-foreground: #FAFAFA;
-        --destructive: #7F1D1D;
-        --destructive-foreground: #FAFAFA;
-        --border: #262626;
-        --input: #262626;
-        --ring: #D4D4D8;
-        --chart-1: #3B82F6;
-        --chart-2: #10B981;
-        --chart-3: #F59E0B;
-        --chart-4: #8B5CF6;
-        --chart-5: #EF4444;
-        --sidebar-background: #1A1A1A;
-        --sidebar-foreground: #F0F0F0;
-        --sidebar-primary: #3B82F6;
-        --sidebar-primary-foreground: #FFFFFF;
-        --sidebar-accent: #292929;
-        --sidebar-accent-foreground: #F0F0F0;
-        --sidebar-border: #292929;
-        --sidebar-ring: #3B82F6;
-    }
-}
-
-@layer base {
-    * {
-        border-color: var(--border);
+    html {
+        -webkit-tap-highlight-color: transparent;
     }
 
     body {
-        background-color: var(--background);
-        color: var(--foreground);
+        background-color: var(--surface);
+        color: var(--on-surface);
         font-family: var(--font-sans);
+        -webkit-font-smoothing: antialiased;
     }
 
     h1, h2, h3, h4, h5, h6 {
-        color: var(--color-text-dark);
+        color: inherit;
+        font-family: var(--font-display);
     }
 
     a {
-        color: var(--color-link-primary);
+        color: inherit;
         text-decoration: none;
     }
 
-    input, select, textarea {
-        border: 1px solid var(--color-input-border);
-        background-color: var(--card);
-        color: var(--foreground);
-        padding: 0.5rem 0.75rem;
-        border-radius: var(--radius-md);
-    }
-
     input::placeholder, textarea::placeholder {
-        color: var(--color-text-placeholder);
+        color: var(--outline);
         opacity: 1;
     }
 
-    .container {
-        margin-inline: auto;
-        padding-inline: 2rem;
+    .tabular-nums, .font-mono {
+        font-variant-numeric: tabular-nums;
     }
 
-    .text-xs {
-        font-size: 0.75rem;
-        line-height: 1rem;
+    @media (prefers-reduced-motion: reduce) {
+        *, ::before, ::after {
+            animation-duration: 0.01ms !important;
+            animation-iteration-count: 1 !important;
+            transition-duration: 0.01ms !important;
+        }
     }
 
-    .text-sm {
-        font-size: 0.875rem;
-        line-height: 1.25rem;
-    }
-
-    .text-base {
-        font-size: 1rem;
-        line-height: 1.5rem;
-    }
-
-    .text-lg {
-        font-size: 1.125rem;
-        line-height: 1.75rem;
-    }
-
-    .text-xl {
-        font-size: 1.25rem;
-        line-height: 1.75rem;
-    }
-
-    .font-light {
-        font-weight: 300;
-    }
-
-    .font-normal {
-        font-weight: 400;
-    }
-
-    .font-medium {
-        font-weight: 500;
-    }
-
-    .font-semibold {
-        font-weight: 600;
-    }
-
-    .font-bold {
-        font-weight: 700;
-    }
-
-    /* react-grid-layout base styles */
-    .react-grid-layout {
-        position: relative;
-        transition: height 200ms ease;
-    }
-    .react-grid-item {
-        transition: all 200ms ease;
-    }
-    .react-grid-item.cssTransforms {
-        transition-property: transform, width, height;
-    }
-    .react-grid-item.react-draggable-dragging {
-        z-index: 3;
-    }
-    .react-grid-item > .react-resizable-handle {
-        position: absolute;
-        width: 10px;
-        height: 10px;
-        bottom: 4px;
-        right: 4px;
-        cursor: se-resize;
-        background: linear-gradient(135deg, transparent 0, transparent 50%, var(--color-border) 50%, var(--color-border) 100%);
-        border-radius: var(--radius-sm);
-        opacity: 0.6;
-    }
-
-    /* Optional helper to style our wrapped cards */
     .rgl-card {
         height: 100%;
     }

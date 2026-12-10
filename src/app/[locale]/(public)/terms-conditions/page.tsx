@@ -2,28 +2,23 @@ import React from 'react';
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { ROUTES } from "@/lib/kRoutes";
+import LegalLayout from "@/components/vr/public/LegalLayout";
 
 const TermsAndConditions = () => {
     const t = useTranslations('termsAndConditions');
 
     return (
-        <div className="bg-white font-sans text-foreground">
-            <div className="p-2">
-                <div className="max-w-[1263px] mx-auto my-[30px] rounded-[3px] text-[#595858] text-[13px]">
-                    <div className="px-[30px] py-[25px]">
+        <LegalLayout doc="terms" title={<>{t("title_main")} {t("title_strong")}</>}>
+                    <div>
                         <div className="pb-[25px]">
-                            <h1 className="text-[19px] text-[#262626] mb-[5px]">
-                                {t("title_main")} <strong className="font-bold">{t("title_strong")}</strong>
-                            </h1>
-
                             <p className="mb-4">{t("p_intro_1")}</p>
                             <p className="mb-4">{t("p_intro_2")}</p>
                             <p>{t("p_intro_3")}</p>
                         </div>
 
                         <div className="pb-5">
-                            <div className="pb-[21px] border-b border-[#e5e5e5]">
-                                <h2 className="text-[17px] text-[#262626] font-bold text-center">{t("h2_1")}</h2>
+                            <div className="pb-3 border-b border-outline-variant">
+                                <h2 className="text-headline-sm text-on-surface">{t("h2_1")}</h2>
                             </div>
                         </div>
 
@@ -41,8 +36,8 @@ const TermsAndConditions = () => {
                         </div>
 
                         <div className="pb-5 mt-4">
-                            <div className="pb-[21px] border-b border-[#e5e5e5]">
-                                <h2 className="text-[17px] text-[#262626] font-bold text-center">{t("h2_2")}</h2>
+                            <div className="pb-3 border-b border-outline-variant">
+                                <h2 className="text-headline-sm text-on-surface">{t("h2_2")}</h2>
                             </div>
                         </div>
 
@@ -61,8 +56,8 @@ const TermsAndConditions = () => {
                         </div>
 
                         <div className="pb-5 mt-4">
-                            <div className="pb-[21px] border-b border-[#e5e5e5]">
-                                <h2 className="text-[17px] text-[#262626] font-bold text-center">{t("h2_3")}</h2>
+                            <div className="pb-3 border-b border-outline-variant">
+                                <h2 className="text-headline-sm text-on-surface">{t("h2_3")}</h2>
                             </div>
                         </div>
 
@@ -84,8 +79,8 @@ const TermsAndConditions = () => {
                         </div>
 
                         <div className="pb-5 mt-4">
-                            <div className="pb-[21px] border-b border-[#e5e5e5]">
-                                <h2 className="text-[17px] text-[#262626] font-bold text-center">{t("h2_4")}</h2>
+                            <div className="pb-3 border-b border-outline-variant">
+                                <h2 className="text-headline-sm text-on-surface">{t("h2_4")}</h2>
                             </div>
                         </div>
 
@@ -98,8 +93,8 @@ const TermsAndConditions = () => {
                         </div>
 
                         <div className="pb-5 mt-4">
-                            <div className="pb-[21px] border-b border-[#e5e5e5]">
-                                <h2 className="text-[17px] text-[#262626] font-bold text-center">{t("h2_5")}</h2>
+                            <div className="pb-3 border-b border-outline-variant">
+                                <h2 className="text-headline-sm text-on-surface">{t("h2_5")}</h2>
                             </div>
                         </div>
 
@@ -122,8 +117,8 @@ const TermsAndConditions = () => {
                         </div>
 
                         <div className="pb-5 mt-4">
-                            <div className="pb-[21px] border-b border-[#e5e5e5]">
-                                <h2 className="text-[17px] text-[#262626] font-bold text-center">{t("h2_6")}</h2>
+                            <div className="pb-3 border-b border-outline-variant">
+                                <h2 className="text-headline-sm text-on-surface">{t("h2_6")}</h2>
                             </div>
                         </div>
 
@@ -135,8 +130,8 @@ const TermsAndConditions = () => {
                         </div>
 
                         <div className="pb-5 mt-4">
-                            <div className="pb-[21px] border-b border-[#e5e5e5]">
-                                <h2 className="text-[17px] text-[#262626] font-bold text-center">{t("h2_7")}</h2>
+                            <div className="pb-3 border-b border-outline-variant">
+                                <h2 className="text-headline-sm text-on-surface">{t("h2_7")}</h2>
                             </div>
                         </div>
 
@@ -146,13 +141,11 @@ const TermsAndConditions = () => {
                             <p className="mt-4">{t("p7_3")}</p>
                         </div>
 
-                        <div className="py-5 border-t border-[#e5e5e5] text-[12px] text-[#595858]">
+                        <div className="py-5 border-t border-outline-variant text-body-sm text-on-surface-variant">
                             <p className="mb-4">{t("p_footer")}</p>
                         </div>
                     </div>
-                </div>
-            </div>
-        </div>
+        </LegalLayout>
     );
 };
 

@@ -1,7 +1,6 @@
 // src/lib/supabase/server.ts
 import { cookies } from 'next/headers'
 import { createServerClient } from '@supabase/ssr'
-import {createRouteHandlerClient, createServerComponentClient} from "@supabase/auth-helpers-nextjs";
 
 export async function createSupabaseServerClient() {
     const cookieStore = await cookies()
@@ -32,7 +31,6 @@ export async function createSupabaseServerClient() {
 }
 
 export async function getSupabaseUser() {
-    const cookieStore = await cookies()
     const supabase = await createSupabaseServerClient()
     const { data: { user } } = await supabase.auth.getUser()
     return user

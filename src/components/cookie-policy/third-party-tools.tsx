@@ -14,21 +14,21 @@ const ThirdPartyTools: React.FC = () => {
     const t = useTranslations("third_party_tools");
 
     const accordionItemClasses =
-        "border border-border rounded-[3px] bg-white shadow-[rgba(0,0,0,0.1)_0px_1px_0px_0px]";
+        "border border-border rounded-xl bg-surface-container-lowest shadow-[rgba(0,0,0,0.1)_0px_1px_0px_0px]";
     const accordionTriggerClasses =
-        "text-[13px] font-normal text-left text-primary hover:no-underline py-3 pr-[25px] pl-[15px]";
-    const accordionContentClasses = "p-[10px] text-[13px] text-[#595858]";
+        "text-body-md font-normal text-left text-primary hover:no-underline py-3 pr-[25px] pl-[15px]";
+    const accordionContentClasses = "p-[10px] text-body-md text-on-surface-variant";
 
     return (
         <section>
             {/* --- ESPERIENZA --- */}
-            <h3 className="mt-6 text-[13px] font-bold text-[#262626]">
+            <h3 className="mt-6 text-body-md font-bold text-on-surface">
                 {t("experience.title")}
             </h3>
-            <p className="text-[13px] text-[#595858] mt-2 mb-0">
+            <p className="text-body-md text-on-surface-variant mt-2 mb-0">
                 {t("experience.description")}
             </p>
-            <h4 className="mt-[19px] text-[13px] font-bold text-[#505762]">
+            <h4 className="mt-[19px] text-body-md font-bold text-on-surface-variant">
                 {t("experience.third_party_heading")}
             </h4>
 
@@ -37,7 +37,7 @@ const ThirdPartyTools: React.FC = () => {
                 <AccordionItem value="formaloo" className={accordionItemClasses}>
                     <AccordionTrigger className={accordionTriggerClasses}>
                         <div className="flex items-center gap-x-4">
-                            <FileText className="h-5 w-5 shrink-0 text-gray-600" />
+                            <FileText className="h-5 w-5 shrink-0 text-on-surface-variant" />
                             <span className="flex-1">
                                 {t("experience.accordion.formaloo.title")}
                             </span>
@@ -61,7 +61,7 @@ const ThirdPartyTools: React.FC = () => {
                                     href={t(
                                         "experience.accordion.formaloo.details.privacy_link"
                                     )}
-                                    className="text-[#0066cc] underline"
+                                    className="text-primary underline"
                                     target="_blank"
                                     rel="noopener noreferrer"
                                 >
@@ -75,13 +75,13 @@ const ThirdPartyTools: React.FC = () => {
             </Accordion>
 
             {/* --- MISURAZIONE --- */}
-            <h3 className="mt-6 text-[13px] font-bold text-[#262626]">
+            <h3 className="mt-6 text-body-md font-bold text-on-surface">
                 {t("measurement.title")}
             </h3>
-            <p className="text-[13px] text-[#595858] mt-2 mb-0">
+            <p className="text-body-md text-on-surface-variant mt-2 mb-0">
                 {t("measurement.description")}
             </p>
-            <h4 className="mt-[19px] text-[13px] font-bold text-[#505762]">
+            <h4 className="mt-[19px] text-body-md font-bold text-on-surface-variant">
                 {t("measurement.owner_heading")}
             </h4>
 
@@ -90,7 +90,7 @@ const ThirdPartyTools: React.FC = () => {
                 <AccordionItem value="matomo" className={accordionItemClasses}>
                     <AccordionTrigger className={accordionTriggerClasses}>
                         <div className="flex items-center gap-x-4">
-                            <FileText className="h-5 w-5 shrink-0 text-gray-600" />
+                            <FileText className="h-5 w-5 shrink-0 text-on-surface-variant" />
                             <span className="flex-1">
                                 {t("measurement.accordion.matomo.title")}
                             </span>
@@ -141,7 +141,7 @@ const ThirdPartyTools: React.FC = () => {
             </Accordion>
 
             {/* --- TERZE PARTI --- */}
-            <h4 className="mt-[19px] text-[13px] font-bold text-[#505762]">
+            <h4 className="mt-[19px] text-body-md font-bold text-on-surface-variant">
                 {t("measurement.third_party_heading")}
             </h4>
 
@@ -150,7 +150,7 @@ const ThirdPartyTools: React.FC = () => {
                 <AccordionItem value="tree-nation" className={accordionItemClasses}>
                     <AccordionTrigger className={accordionTriggerClasses}>
                         <div className="flex items-center gap-x-4">
-                            <FileText className="h-5 w-5 shrink-0 text-gray-600" />
+                            <FileText className="h-5 w-5 shrink-0 text-on-surface-variant" />
                             <span className="flex-1">
                                 {t(
                                     "measurement.accordion_third_party.tree_nation.title"
@@ -170,7 +170,7 @@ const ThirdPartyTools: React.FC = () => {
                                     href={t(
                                         "measurement.accordion_third_party.tree_nation.cookies_policy_link"
                                     )}
-                                    className="text-[#0066cc] underline"
+                                    className="text-primary underline"
                                     target="_blank"
                                     rel="noopener noreferrer"
                                 >

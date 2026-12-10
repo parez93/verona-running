@@ -2,7 +2,6 @@ import { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import SignUpForm from "@/components/signup/SignUpForm";
 import AuthLayout from "@/components/layout/AuthLayout";
-import {Toaster} from "@/components/ui/sonner";
 
 type Props = { params: { locale: string } };
 
@@ -31,27 +30,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function SignUpPage({ params }: Props) {
     const { locale } = await params;
     setRequestLocale(locale);
-    const t = await getTranslations("auth.signup");
+    const t = await getTranslations("uiPublic.auth");
 
     return (
-        <AuthLayout>
-            <div className="w-full max-w-md mx-auto space-y-6">
-                {/* Titolo e sottotitolo */}
-                <div className="space-y-2">
-                    <h1 className="text-3xl font-bold text-foreground" style={{ fontFamily: "var(--font-heading)" }}>
-                        {t("title")}
-                    </h1>
-                    <p className="text-muted-foreground" style={{ fontFamily: "var(--font-body)" }}>
-                        {t("subtitle")}
-                    </p>
-                </div>
-
-                {/* Form */}
-                <SignUpForm />
-
-                {/* Toaster */}
-                <Toaster />
-            </div>
+        <AuthLayout active="signup" title={t("signupTitle")} subtitle={t("signupSubtitle")}>
+            <SignUpForm />
         </AuthLayout>
     );
 }
